@@ -1,0 +1,11 @@
+{
+  "name": "PoliceAssistant",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "forwardPorts": [3000, 8000],
+  "portsAttributes": {
+    "3000": { "label": "PoliceAssistant app", "onAutoForward": "openBrowser" },
+    "8000": { "label": "PoliceAssistant API" }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh || true"
+}
