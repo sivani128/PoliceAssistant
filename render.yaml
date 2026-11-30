@@ -1,0 +1,53 @@
+# Render Blueprint for the public demo (free plan). Dashboard → New → Blueprint → pick this repo.
+# After the first deploy: copy the policeassistant-api URL and set it, plus /api/v1, as API_URL on policeassistant-web.
+# DEMO ONLY: test data, demo logins, free-tier AI. Not for real complaints.
+services:
+  - type: web
+    name: policeassistant-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: dev
+      - key: DEMO_MODE
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: policeassistant-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: KEK_BASE64
+        generateValue: true
+      - key: SEED_PASSWORD
+        value: ChangeMe!2026dev
+      - key: CORS_ORIGIN_REGEX
+        value: https://.*\.onrender\.com
+      - key: LLM_PROVIDER
+        value: groq
+      - key: STT_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+
+  - type: web
+    name: policeassistant-web
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: ./frontend
+    dockerfilePath: ./frontend/Dockerfile
+    envVars:
+      - key: API_URL
+        sync: false
+
+databases:
+  - name: policeassistant-db
+    plan: free
+    region: singapore
+    databaseName: policeassistant
+    user: policeassistant

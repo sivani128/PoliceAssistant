@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: policeassistant-config, namespace: policeassistant }
+data:
+  APP_ENV: "prod"
+  LLM_PROVIDER: "azure"
+  STT_PROVIDER: "azure"
+  AZURE_OPENAI_ENDPOINT: "https://YOUR-RESOURCE.openai.azure.com"
+  AZURE_OPENAI_API_VERSION: "2024-10-21"
+  AZURE_OPENAI_CHAT_DEPLOYMENT: "complaint-drafting"
+  AZURE_OPENAI_WHISPER_DEPLOYMENT: "whisper"
+  CORS_ORIGINS: '["https://policeassistant.police.example.gov.in"]'

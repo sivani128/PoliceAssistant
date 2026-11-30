@@ -1,0 +1,73 @@
+"""OpenAI and Azure OpenAI chat providers (structured JSON output, temperature 0)."""
+from __future__ import annotations
+
+import json
+import time
+
+from app.services.ai.llm_base import LLMResult
+
+
+class _ChatJSONProvider:
+    name = "openai"
+
+    def __init__(self, client, model: str):
+        self._client = client
+        self.model = model
+
+    def complete_json(self, *, system: str, user: str, schema: dict, schema_name: str, task: str) -> LLMResult:
+        t0 = time.monotonic()
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        try:
+            resp = self._client.chat.completions.create(
+                model=self.model, temperature=0, messages=messages,
+                response_format={"type": "json_schema",
+                                 "json_schema": {"name": schema_name, "schema": schema, "strict": True}},
+            )
+        except Exception as e:  # some OpenAI-compatible models only support plain JSON mode
+            if getattr(e, "status_code", None) != 400:
+                raise
+            messages[0]["content"] = (system + "\n\nReturn ONLY a JSON object that matches this JSON schema:\n"
+                                      + json.dumps(schema))
+            resp = self._client.chat.completions.create(
+                model=self.model, temperature=0, messages=messages, response_format={"type": "json_object"})
+        content = resp.choices[0].message.content or "{}"
+        return LLMResult(data=json.loads(content), provider=self.name, model=self.model,
+                         latency_ms=int((time.monotonic() - t0) * 1000))
+
+
+class OpenAIProvider(_ChatJSONProvider):
+    name = "openai"
+
+    @classmethod
+    def from_settings(cls, s):
+        from openai import OpenAI
+        if not s.openai_api_key:
+            raise RuntimeError("OPENAI_API_KEY is required for LLM_PROVIDER=openai")
+        return cls(OpenAI(api_key=s.openai_api_key, timeout=s.llm_timeout_seconds), s.openai_model)
+
+
+class AzureOpenAIProvider(_ChatJSONProvider):
+    """Recommended for production: deploy in an Indian Azure region with data-retention controls."""
+    name = "azure"
+
+    @classmethod
+    def from_settings(cls, s):
+        from openai import AzureOpenAI
+        if not (s.azure_openai_endpoint and s.azure_openai_api_key and s.azure_openai_chat_deployment):
+            raise RuntimeError("AZURE_OPENAI_ENDPOINT, _API_KEY and _CHAT_DEPLOYMENT are required")
+        client = AzureOpenAI(azure_endpoint=s.azure_openai_endpoint, api_key=s.azure_openai_api_key,
+                             api_version=s.azure_openai_api_version, timeout=s.llm_timeout_seconds)
+        return cls(client, s.azure_openai_chat_deployment)
+
+
+class GroqProvider(_ChatJSONProvider):
+    """Free tier, no card needed. Use only with test data: narration leaves your infrastructure."""
+    name = "groq"
+
+    @classmethod
+    def from_settings(cls, s):
+        from openai import OpenAI
+        if not s.groq_api_key:
+            raise RuntimeError("GROQ_API_KEY is required for LLM_PROVIDER=groq")
+        return cls(OpenAI(api_key=s.groq_api_key, base_url=s.groq_base_url, timeout=s.llm_timeout_seconds),
+                   s.groq_model)

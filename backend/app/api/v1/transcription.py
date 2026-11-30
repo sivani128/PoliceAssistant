@@ -1,0 +1,228 @@
+"""Speech input.
+
+WebSocket protocol (utterance streaming with client-side pause detection):
+  1. client -> {"type":"auth","token":"<JWT>"}            (first frame; token never in URL/logs)
+  2. client -> binary WAV frame (one utterance, PCM16 mono)  (repeat)
+  3. server -> {"type":"ack","n":k} then {"type":"segment","segment":{...}} per utterance.
+     All utterances of one connection (one Start→Stop recording) are joined into ONE transcript
+     entry; each "segment" message carries the same id with the text so far.
+  4. client -> {"type":"turn","speaker":"officer"|"complainant","language":"auto"|<code>}
+     starts a NEW transcript entry for that speaker (conversation mode). "auto" = detect the
+     spoken language; anything not in the complaint's language is converted into it, keeping
+     the words as spoken alongside.
+     {"type":"turn","speaker":"auto","languages":{"complainant":"hi","officer":"auto"}} = hands-free:
+     each utterance is matched against the officer's voiceprint; a change of voice starts a new entry
+     automatically and uncertain decisions are flagged SPEAKER_UNSURE for one-tap correction.
+  5. client -> {"type":"end"}                               (server closes)
+Audio is processed in memory only and never written to disk or DB.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.errors import DomainError
+from app.core.rbac import CONTENT_ROLES, client_ip, content_user, user_from_token
+from app.db.session import SessionLocal, get_db
+from app.models import User
+from app.schemas import Segment
+from app.services import audit
+from app.services import complaint_service as svc
+from app.services.ai.llm_base import get_llm_provider
+from app.services.lexicon import SUPPORTED_NARRATION_LANGUAGES
+from app.services import voiceprint
+from app.services.ai import fact_guard as fg
+from app.services.speech import speaker as spk
+from app.services.speech.stt_base import get_stt_provider
+from app.services.speech.wav import InvalidAudio, inspect_wav
+
+router = APIRouter(prefix="/complaints", tags=["speech"])
+
+
+def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: bytes, ip: str | None,
+                          append_to: uuid.UUID | None = None, speaker: str = "complainant",
+                          language_mode: str | None = None, auto: dict | None = None) -> dict:
+    """Transcribe one utterance and add it to the current turn (or start a new turn).
+
+    language_mode: None -> complaint's language; "auto" -> detect; or an explicit language code.
+    """
+    s = get_settings()
+    duration = inspect_wav(wav, s.max_utterance_seconds, s.max_utterance_bytes)
+    db = SessionLocal()
+    try:
+        user = db.get(User, user_id)
+        c = svc.get_for_user(db, user, complaint_id, lock=True)
+        svc.require_owner(user, c)
+        svc.require_editable(c)
+        narr = c.narration_language
+        segs = svc.list_segments(db, c)
+        current = next((x for x in segs if append_to and x["id"] == str(append_to)), None)
+
+        speaker_flags, decision = [], None
+        if auto:   # hands-free: who is speaking is decided from the voice
+            samples, _ = spk.wav_to_samples(wav)
+            session = spk.load_session(s.speaker_model_path)
+            emb = spk.embed(samples, session)
+            decision = spk.classify(emb, auto["officer"], auto["voices"], len(samples) / 16000,
+                                    s.speaker_threshold, s.speaker_margin, s.speaker_min_seconds)
+            speaker = decision.speaker
+            language_mode = auto["languages"].get(speaker) or None
+            if decision.unsure:
+                speaker_flags = [fg.Flag("SPEAKER_UNSURE", fg.WARNING,
+                                         f"Not sure this was the {speaker}. Tap 'switch speaker' if it was the "
+                                         f"{'complainant' if speaker == 'officer' else 'officer'}.").to_dict()]
+            if current and current["speaker"] != speaker:
+                current = None       # the voice changed -> new entry
+        hint = None if language_mode == "auto" else (language_mode or narr)
+
+        stt = get_stt_provider()
+        prompt = current["original_text"] if (current and hint) else None
+        result = stt.transcribe(wav, hint or narr, prompt, detect=hint is None)
+        spoken = result.language or hint or narr
+        if spoken not in SUPPORTED_NARRATION_LANGUAGES:
+            # detection gave a language we do not handle (e.g. Urdu for Hindi speech) -> retry in complaint language
+            result = stt.transcribe(wav, narr, None, detect=False)
+            spoken = narr
+        if not result.text:
+            db.rollback()
+            return {}
+        text, flags = svc.convert_to_narration_language(c, result.text, spoken, get_llm_provider())
+        flags = flags + speaker_flags
+        dur = result.duration_ms or duration
+        if current:   # same turn: extend its transcript
+            seg = svc.append_to_segment(db, c, append_to, text, result.confidence, dur, spoken_text=result.text,
+                                        spoken_language=spoken, flags=flags)
+        else:         # first utterance of a turn (or the officer deleted the entry mid-turn)
+            seg = svc.add_segment(db, c, text, "speech", result.confidence, dur, speaker=speaker,
+                                  spoken_language=spoken, spoken_text=result.text, flags=flags)
+        audit.record(db, user, "segment.transcribe", "complaint", c.id,
+                     {"seq": seg["seq"], "duration_ms": duration, "appended": bool(current), "speaker": speaker,
+                      "auto_speaker": bool(auto), "speaker_score": decision.officer_score if decision else None,
+                      "spoken_language": spoken, "converted": spoken != narr,
+                      "provider": result.provider, "model": result.model}, ip)
+        db.commit()
+        return seg
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def _load_voiceprint(user_id: uuid.UUID):
+    if not voiceprint.available():
+        return None
+    db = SessionLocal()
+    try:
+        return voiceprint.load(db, user_id)
+    finally:
+        db.close()
+
+
+@router.post("/{cid}/segments/audio", response_model=Segment, status_code=201)
+async def upload_utterance(cid: uuid.UUID, request: Request, file: UploadFile = File(...),
+                           speaker: str = Form("conversation"), language: str = Form(""),
+                           user: User = Depends(content_user)):
+    """Non-WebSocket fallback: upload one WAV utterance (always starts a new turn)."""
+    data = await file.read()
+    try:
+        seg = await run_in_threadpool(_transcribe_and_store, cid, user.id, data, client_ip(request), None,
+                                      speaker if speaker in ("complainant", "officer", "conversation") else "conversation",
+                                      language or None)
+    except InvalidAudio as e:
+        raise HTTPException(422, str(e))
+    if not seg:
+        raise HTTPException(422, "No speech recognised")
+    return seg
+
+
+@router.websocket("/{cid}/transcribe")
+async def transcribe_ws(ws: WebSocket, cid: uuid.UUID):
+    await ws.accept()
+    ip = ws.client.host if ws.client else None
+    try:
+        first = await asyncio.wait_for(ws.receive_json(), timeout=10)
+        if first.get("type") != "auth":
+            await ws.close(code=4401)
+            return
+
+        def _auth():
+            db: Session = SessionLocal()
+            try:
+                u = user_from_token(db, first.get("token", ""))
+                if u.role not in CONTENT_ROLES:
+                    raise HTTPException(403)
+                c = svc.get_for_user(db, u, cid)
+                svc.require_owner(u, c)
+                svc.require_editable(c)
+                return u.id
+            finally:
+                db.close()
+
+        try:
+            user_id = await run_in_threadpool(_auth)
+        except (HTTPException, DomainError):
+            await ws.close(code=4403)
+            return
+        await ws.send_json({"type": "ready"})
+
+        n = 0
+        session_segment: uuid.UUID | None = None   # one transcript entry per turn
+        speaker, language_mode = "conversation", None
+        auto: dict | None = None                  # hands-free state for this recording
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+            if msg.get("text"):
+                m = json.loads(msg["text"])
+                if m.get("type") == "end":
+                    await ws.close()
+                    break
+                if m.get("type") == "turn":
+                    session_segment = None               # next utterance starts a new entry
+                    if m.get("speaker") == "auto":
+                        officer = await run_in_threadpool(_load_voiceprint, user_id)
+                        if officer is None:
+                            auto = None
+                            speaker, language_mode = "complainant", (m.get("languages") or {}).get("complainant")
+                            await ws.send_json({"type": "auto_unavailable",
+                                                "message": "Automatic speaker detection needs your voice setup. "
+                                                           "Choose the speaker manually for now."})
+                        else:
+                            auto = {"officer": officer, "voices": (auto or {}).get("voices") or spk.SessionVoices(),
+                                    "languages": m.get("languages") or {}}
+                            await ws.send_json({"type": "turn_ack", "speaker": "auto"})
+                    else:
+                        auto = None
+                        speaker = m.get("speaker") if m.get("speaker") in ("complainant", "officer", "conversation") else "conversation"
+                        language_mode = m.get("language") or None
+                        await ws.send_json({"type": "turn_ack", "speaker": speaker})
+                continue
+            data = msg.get("bytes")
+            if not data:
+                continue
+            n += 1
+            await ws.send_json({"type": "ack", "n": n})
+            try:
+                seg = await run_in_threadpool(_transcribe_and_store, cid, user_id, data, ip, session_segment,
+                                              speaker, language_mode, auto)
+                if seg:
+                    session_segment = uuid.UUID(seg["id"])
+                    await ws.send_json({"type": "segment", "n": n, "segment": seg})
+                else:
+                    await ws.send_json({"type": "empty", "n": n})
+            except InvalidAudio as e:
+                await ws.send_json({"type": "error", "n": n, "message": str(e)})
+            except DomainError as e:
+                await ws.send_json({"type": "error", "n": n, "message": e.message})
+            except Exception:
+                await ws.send_json({"type": "error", "n": n, "message": "Transcription failed. Please repeat or type."})
+    except (WebSocketDisconnect, asyncio.TimeoutError):
+        pass

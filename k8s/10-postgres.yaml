@@ -1,0 +1,38 @@
+# For pilots only. Production: managed / state-data-centre PostgreSQL with encrypted storage, PITR backups and TLS.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres, namespace: policeassistant }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 70, fsGroup: 70, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - { name: POSTGRES_USER, value: policeassistant }
+            - { name: POSTGRES_DB, value: policeassistant }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: policeassistant-db, key: password } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports: [{ containerPort: 5432 }]
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+          readinessProbe: { exec: { command: ["pg_isready", "-U", "policeassistant"] }, periodSeconds: 10 }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: encrypted-ssd   # must be an encrypted storage class
+        resources: { requests: { storage: 50Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: policeassistant }
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]

@@ -1,0 +1,62 @@
+# Start everything with one command:   docker compose up --build
+# Then open http://localhost:3000 and sign in as officer1 / ChangeMe!2026dev (shown on the sign-in page).
+#
+# No .env file and no API keys are needed: the app runs in demo mode with an offline AI stand-in and shows
+# "AI key not set". To use real speech-to-text and drafting, copy .env.example to .env and set GROQ_API_KEY
+# (free) or an OpenAI / Azure key. Values below are read from .env when it exists, otherwise the defaults apply.
+# DEMO ONLY: the default secrets are public. Never use this setup for real complaints.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: policeassistant
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-policeassistant}
+      POSTGRES_DB: policeassistant
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U policeassistant"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      DATABASE_URL: postgresql+psycopg://policeassistant:${POSTGRES_PASSWORD:-policeassistant}@db:5432/policeassistant
+      JWT_SECRET: ${JWT_SECRET:-policeassistant-demo-only-jwt-secret-change-me-0123456789}
+      KEK_BASE64: ${KEK_BASE64:-c2FoYXlhay1kZW1vLW9ubHkta2V5LTMyYnl0ZXMhISE=}
+      SEED_PASSWORD: ${SEED_PASSWORD:-ChangeMe!2026dev}
+      CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:3000"]}'
+      CORS_ORIGIN_REGEX: ${CORS_ORIGIN_REGEX:-.*}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      STT_PROVIDER: ${STT_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1}
+      OPENAI_WHISPER_MODEL: ${OPENAI_WHISPER_MODEL:-whisper-1}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2024-10-21}
+      AZURE_OPENAI_CHAT_DEPLOYMENT: ${AZURE_OPENAI_CHAT_DEPLOYMENT:-}
+      AZURE_OPENAI_WHISPER_DEPLOYMENT: ${AZURE_OPENAI_WHISPER_DEPLOYMENT:-}
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Leave empty: the browser then finds the API itself (same host, port 8000).
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+    environment:
+      API_URL: ${API_URL:-}
+    depends_on: [backend]
+    ports: ["3000:3000"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:

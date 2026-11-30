@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="{{ doc.narration_language }}">
+<head>
+<meta charset="utf-8">
+<title>{{ doc.reference_no }}</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm;
+          @bottom-left { content: "Ref {{ doc.reference_no }} · SHA-256 {{ (doc.sha256 or '')[:16] }}…"; font-size: 7.5pt; color: #555; }
+          @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 7.5pt; color: #555; } }
+  body { font-family: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Gujarati",
+         "Noto Sans Gurmukhi", "Noto Sans Oriya", "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada",
+         "Noto Sans Malayalam", sans-serif; font-size: 11.5pt; line-height: 1.6; color: #111; }
+  h1 { font-size: 15pt; margin: 0 0 2mm; }
+  .muted { color: #555; font-size: 9pt; }
+  table.meta { width: 100%; border-collapse: collapse; margin: 4mm 0; font-size: 10pt; }
+  table.meta td { border: 1px solid #999; padding: 1.5mm 2.5mm; vertical-align: top; }
+  table.meta td.k { width: 32%; background: #f3f3f3; }
+  .section { page-break-before: always; }
+  .section:first-of-type { page-break-before: auto; }
+  .section h2 { font-size: 12.5pt; border-bottom: 1.5px solid #111; padding-bottom: 1mm; }
+  .narrative p { margin: 0 0 3mm; text-align: justify; }
+  .unverified { border: 2px solid #b00; color: #b00; padding: 2mm; font-weight: bold; margin-bottom: 3mm; }
+  .readback { margin-top: 5mm; font-size: 10pt; }
+  .sig { display: flex; justify-content: space-between; margin-top: 14mm; gap: 10mm; }
+  .sig div { flex: 1; border-top: 1px solid #111; padding-top: 1.5mm; font-size: 9.5pt; min-height: 22mm; }
+  .disclaimer { margin-top: 8mm; font-size: 8.5pt; color: #333; border-top: 1px dashed #999; padding-top: 2mm; }
+</style>
+</head>
+<body>
+{% for s in doc.sections %}
+<div class="section">
+  <h1>Complaint / शिकायत</h1>
+  <div class="muted">{{ doc.station_name }} ({{ doc.station_code }}), {{ doc.district }}, {{ doc.state }}</div>
+  <table class="meta">
+    <tr><td class="k">Reference No. (not an FIR No.)</td><td>{{ doc.reference_no }}</td></tr>
+    <tr><td class="k">Complainant</td><td>{{ doc.complainant.get('name','') }}
+      {% if doc.complainant.get('relative_name') %} — {{ doc.complainant.get('relation','S/o / D/o / W/o') }} {{ doc.complainant.get('relative_name') }}{% endif %}
+      {% if doc.complainant.get('age') %}, Age {{ doc.complainant.get('age') }}{% endif %}</td></tr>
+    <tr><td class="k">Address</td><td>{{ doc.complainant.get('address','') }}</td></tr>
+    <tr><td class="k">Phone</td><td>{{ doc.complainant.get('phone','') }}</td></tr>
+    <tr><td class="k">Narrated in</td><td>{{ lang_name }}</td></tr>
+    <tr><td class="k">This copy</td><td>{{ s.label }}</td></tr>
+    <tr><td class="k">Recorded by</td><td>{{ doc.officer_rank or '' }} {{ doc.officer_name }} {% if doc.officer_badge %}({{ doc.officer_badge }}){% endif %}</td></tr>
+    <tr><td class="k">Finalised on</td><td>{{ fmt(doc.finalized_at) }}</td></tr>
+  </table>
+  <h2>{{ s.label }}</h2>
+  {% if not s.verified %}<div class="unverified">UNVERIFIED MACHINE TRANSLATION — NOT FOR SIGNATURE</div>{% endif %}
+  <div class="narrative" lang="{{ s.language }}">
+    {% for para in s.text.split('\n\n') %}<p>{{ para }}</p>{% endfor %}
+  </div>
+  {% if s.is_original %}
+  <div class="readback">Read over to the complainant in {{ lang_name }} on {{ fmt(doc.readback_at) }}, who stated it is correctly recorded.</div>
+  {% endif %}
+  <div class="sig">
+    <div>Signature / thumb impression of complainant<br>शिकायतकर्ता के हस्ताक्षर / अंगूठा निशान<br><br>Date:</div>
+    <div>Signature of officer<br>{{ doc.officer_rank or '' }} {{ doc.officer_name }}<br><br>Date:</div>
+  </div>
+  <div class="disclaimer">{{ doc.disclaimer_en }}<br>{{ doc.disclaimer_hi }}</div>
+</div>
+{% endfor %}
+</body>
+</html>

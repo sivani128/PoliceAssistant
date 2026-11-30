@@ -1,0 +1,60 @@
+"use client";
+import { useState } from "react";
+import { Loader2 } from "lucide-react";
+import { StatusBadge } from "@/components/status-badge";
+import { Select } from "@/components/ui/input";
+import { WorkflowSteps } from "@/components/workflow-steps";
+import { ApiError, api } from "@/lib/api";
+import { LANGUAGES, langName, langNative } from "@/lib/languages";
+import type { ComplaintDetail } from "@/lib/types";
+
+const EDITABLE = ["recording", "review", "read_back"];
+
+/** Reference, status, the statement language (changeable before finalization) and the workflow steps. */
+export function ComplaintHeader({ c, step, actions, onLanguageChanged }: {
+  c: ComplaintDetail; step: string; actions?: React.ReactNode; onLanguageChanged?: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const canChange = !!onLanguageChanged && EDITABLE.includes(c.status);
+
+  const change = async (lang: string) => {
+    if (lang === c.narration_language) return;
+    const what = c.draft
+      ? `Write the statement in ${langName(lang)} instead of ${langName(c.narration_language)}? Everything heard will be converted and the statement re-created (earlier versions stay in History).`
+      : `Write the statement in ${langName(lang)} instead of ${langName(c.narration_language)}?`;
+    if (!confirm(what)) return;
+    setBusy(true);
+    try {
+      await api.patch(`/complaints/${c.id}/language`, { narration_language: lang });
+      onLanguageChanged?.();
+    } catch (e) {
+      alert(e instanceof ApiError ? e.message : "Could not change the language");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="no-print mb-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="font-mono text-xl font-semibold">{c.reference_no}</h1>
+          <StatusBadge status={c.status} />
+          {canChange ? (
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Statement language:</span>
+              <Select className="h-8 w-48" value={c.narration_language} disabled={busy} onChange={(e) => change(e.target.value)}>
+                {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name} — {l.native}</option>)}
+              </Select>
+              {busy && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+            </label>
+          ) : (
+            <span className="text-sm text-muted-foreground">Statement language: {langName(c.narration_language)} ({langNative(c.narration_language)})</span>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">{actions}</div>
+      </div>
+      <WorkflowSteps id={c.id} status={c.status} current={step} />
+    </div>
+  );
+}

@@ -1,0 +1,19 @@
+# Run once per release, before rolling out the backend Deployment.
+apiVersion: batch/v1
+kind: Job
+metadata: { name: policeassistant-migrate-0-1-0, namespace: policeassistant }
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: migrate
+          image: registry.example.gov.in/policeassistant/backend:0.1.0
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef: { name: policeassistant-config }
+            - secretRef: { name: policeassistant-secrets }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
