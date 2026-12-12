@@ -9,6 +9,7 @@ from app.core import crypto
 from app.core.config import get_settings
 from app.core.errors import DomainError
 from app.db.session import engine
+from app.services.ai.llm_base import AIUnavailable
 
 settings = get_settings()
 app = FastAPI(title="PoliceAssistant — Complaint Drafting Assistant", version="0.1.0",
@@ -39,6 +40,15 @@ async def domain_error(_: Request, exc: DomainError):
 @app.exception_handler(crypto.CryptoShredded)
 async def shredded(_: Request, exc: crypto.CryptoShredded):
     return JSONResponse({"detail": str(exc)}, status_code=410)
+
+
+@app.exception_handler(AIUnavailable)
+async def ai_unavailable(_: Request, exc: AIUnavailable):
+    msg = ("The AI drafting service has reached its usage limit for the moment. Nothing is lost: wait about a "
+           "minute and press the button again, or type the text yourself." if exc.rate_limited else
+           "The AI drafting service is not responding right now. Nothing is lost: try again in a minute, or type "
+           "the text yourself.")
+    return JSONResponse({"detail": msg}, status_code=503)
 
 
 api_prefix = "/api/v1"

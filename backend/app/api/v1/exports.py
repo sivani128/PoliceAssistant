@@ -12,6 +12,10 @@ from app.services import complaint_service as svc
 from app.services.export.cctns import build_bridge
 from app.services.export.docx_export import render_docx
 from app.services.export.pdf import render_html, render_pdf
+from app.services.export.whatsapp import (LONG_MESSAGE_CHARS, build_message, click_to_chat_url, display_phone,
+                                          normalize_phone)
+from app.core.errors import Unprocessable
+from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/complaints/{cid}/export", tags=["export"])
 
@@ -59,3 +63,28 @@ def bridge(cid: uuid.UUID, request: Request, user: User = Depends(content_user),
     doc = build_bridge(svc.build_export(db, c), str(c.id))
     _log(db, user, c, "json", request, False)
     return JSONResponse(doc, headers={"Content-Disposition": f'attachment; filename="{_name(c, "json")}"'})
+
+
+class WhatsAppIn(BaseModel):
+    phone: str | None = Field(default=None, max_length=24)  # empty = the complainant's number on record
+    send: bool = False  # false = preview only; true = the officer is opening WhatsApp (audit-logged)
+
+
+@router.post("/whatsapp")
+def whatsapp(cid: uuid.UUID, body: WhatsAppIn, request: Request, user: User = Depends(content_user),
+             db: Session = Depends(get_db)):
+    """Message and click-to-chat link to send the finalized complaint to the complainant on WhatsApp."""
+    c = svc.get_for_user(db, user, cid)
+    doc = svc.build_export(db, c)  # only finalized complaints
+    raw = body.phone if (body.phone or "").strip() else (doc.complainant or {}).get("phone")
+    phone = normalize_phone(raw)
+    text = build_message(doc)
+    if body.send:
+        if not phone:
+            raise Unprocessable("Enter a valid mobile number (10 digits, or with country code)")
+        audit.record(db, user, "complaint.share_whatsapp", "complaint", c.id,
+                     {"channel": "whatsapp_click_to_chat", "number_on_record": not (body.phone or "").strip()},
+                     client_ip(request))
+    return {"phone": phone, "phone_display": display_phone(phone) if phone else None,
+            "phone_on_record": (doc.complainant or {}).get("phone") or "", "text": text,
+            "long": len(text) > LONG_MESSAGE_CHARS, "url": click_to_chat_url(phone, text) if phone else None}

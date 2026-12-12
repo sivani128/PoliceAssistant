@@ -7,7 +7,7 @@ anything.
 
 ```
 Record → Transcript (original language) → AI draft + Fact Guard → Officer review → Read-back → Finalize
-      → Hindi / English translation (officer-verified) → PDF · DOCX · Print · CCTNS-ready JSON → Delete working draft
+      → Hindi / English translation (officer-verified) → PDF · DOCX · Print · CCTNS-ready JSON · WhatsApp copy to the complainant → Delete working draft
 ```
 
 The full design is in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**: architecture, schema, API, screens,
@@ -32,6 +32,10 @@ drafting in Indian languages:
 cp .env.example .env        # then set GROQ_API_KEY (free at console.groq.com) — test data only
 docker compose up --build
 ```
+
+If the main speech-to-text model fails (outage or free-tier limit), the app switches automatically to a backup on the same Groq key: Whisper large-v3-turbo (`STT_FALLBACK_PROVIDER=groq-turbo`, the default). `openai` or `azure` can be used instead if their keys are set.
+
+Drafting has a backup too: if `openai/gpt-oss-120b` on Groq hits the free-tier limit or fails, the same key switches to `openai/gpt-oss-20b` (`GROQ_FALLBACK_MODELS`), then to `LLM_FALLBACK_PROVIDER` (openai / azure) if its key is set. If every option is busy, the officer sees a clear "wait a minute and try again" message; nothing is lost.
 
 `LLM_PROVIDER` / `STT_PROVIDER` can also be `openai` or `azure` (recommended for real use: Indian region, zero data retention).
 
@@ -71,7 +75,7 @@ The Docker image already includes them.
 1. **Record** — choose the statement language, press Start, let the complainant talk (any language, mixed is fine), press Stop. No speaker selection.
 2. **Statement** — a first-person statement in the chosen language is prepared automatically. Complainant details are prefilled from the conversation for the officer to confirm. The right-hand panel shows **missing crucial information (red)**, **crucial information identified (green)**, points to confirm, and **differing statements** (where the complainant contradicted herself).
 3. **Add more details** — record again as many times as needed. Only the complainant's answers become sentences; the officer's questions never enter the complaint. Submit or discard each addition.
-4. Read back, sign physically, export PDF / DOCX / CCTNS-ready JSON, then delete the working draft.
+4. Read back, sign physically, export PDF / DOCX / CCTNS-ready JSON, send the complainant a copy on WhatsApp (opens WhatsApp with the message filled in; the officer presses Send, with the complainant's consent), then delete the working draft.
 
 ## What enforces "never invent facts"
 

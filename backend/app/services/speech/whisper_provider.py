@@ -35,16 +35,18 @@ class WhisperProvider:
         self.model = model
 
     @classmethod
-    def from_settings(cls, s):
-        if s.stt_provider == "groq":
+    def from_settings(cls, s, provider: str | None = None):
+        which = provider or s.stt_provider          # the main provider, or the one used as backup
+        if which in ("groq", "groq-turbo"):  # groq-turbo: the backup speech model on the same Groq key
             from openai import OpenAI
             if not s.groq_api_key:
                 raise RuntimeError("GROQ_API_KEY is required for STT_PROVIDER=groq")
-            p = cls(OpenAI(api_key=s.groq_api_key, base_url=s.groq_base_url, timeout=s.llm_timeout_seconds),
-                    s.groq_whisper_model)
-            p.name = "groq-whisper"
+            turbo = which == "groq-turbo"
+            p = cls(OpenAI(api_key=s.groq_api_key, base_url=s.groq_base_url, timeout=s.llm_timeout_seconds,
+                           max_retries=1), s.groq_whisper_fallback_model if turbo else s.groq_whisper_model)
+            p.name = "groq-whisper-turbo" if turbo else "groq-whisper"
             return p
-        if s.stt_provider == "azure":
+        if which == "azure":
             from openai import AzureOpenAI
             client = AzureOpenAI(azure_endpoint=s.azure_openai_endpoint, api_key=s.azure_openai_api_key,
                                  api_version=s.azure_openai_api_version, timeout=s.llm_timeout_seconds)

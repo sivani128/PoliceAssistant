@@ -26,11 +26,42 @@ class STTProvider(Protocol):
         ...
 
 
+class FallbackSTTProvider:
+    """Try the main speech-to-text service; if it fails (outage, rate limit, network), use the backup."""
+
+    def __init__(self, primary: STTProvider, backup: STTProvider):
+        self.primary, self.backup = primary, backup
+        self.name = f"{primary.name}+{backup.name}"
+
+    def transcribe(self, wav: bytes, language: str, prompt: str | None = None,
+                   detect: bool = False) -> TranscriptionResult:
+        try:
+            return self.primary.transcribe(wav, language, prompt, detect=detect)
+        except Exception as primary_error:  # noqa: BLE001 - any failure of the main service
+            import logging
+            logging.getLogger(__name__).warning("Main speech-to-text failed (%s); using %s",
+                                                type(primary_error).__name__, self.backup.name)
+            result = self.backup.transcribe(wav, language, prompt, detect=detect)
+            result.provider = f"{result.provider} (fallback)"
+            return result
+
+
+def _provider(s, which: str) -> STTProvider:
+    if which == "wispr":
+        from app.services.speech.wispr_provider import WisprFlowProvider
+        return WisprFlowProvider.from_settings(s)
+    from app.services.speech.whisper_provider import WhisperProvider
+    return WhisperProvider.from_settings(s, which)
+
+
 def get_stt_provider() -> STTProvider:
     from app.core.config import get_settings
     s = get_settings()
-    if s.provider_status()["stt"] != "mock":  # falls back to the mock when the key is not set
-        from app.services.speech.whisper_provider import WhisperProvider
-        return WhisperProvider.from_settings(s)
+    st = s.provider_status()                   # "stt" is already the backup when the main service has no key
+    if st["stt"] != "mock":
+        primary = _provider(s, st["stt"])
+        if st["stt_fallback"]:
+            return FallbackSTTProvider(primary, _provider(s, st["stt_fallback"]))
+        return primary
     from app.services.speech.mock_provider import MockSTTProvider
     return MockSTTProvider()

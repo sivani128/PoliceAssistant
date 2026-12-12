@@ -7,6 +7,7 @@ import { BadgeCheck, FileDown, FileJson, FileText, Languages, Loader2, Printer, 
 import { AppShell } from "@/components/app-shell";
 import { ComplaintHeader } from "@/components/complaint-header";
 import { FlagList } from "@/components/flag-list";
+import { WhatsAppDialog } from "@/components/whatsapp-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -174,6 +175,7 @@ export default function FinalizePage() {
               <Button variant="outline" onClick={() => dl("docx", "docx")}><FileText /> Word (DOCX)</Button>
               <Button variant="outline" asChild><Link href={`/complaints/${id}/print`}><Printer /> Print</Link></Button>
               <Button variant="outline" onClick={() => dl("json", "json")}><FileJson /> CCTNS-ready JSON</Button>
+              <WhatsAppDialog complaintId={id} phoneOnRecord={c.complainant?.phone} />
               {exportErr && <Alert variant="destructive"><AlertDescription>{exportErr}</AlertDescription></Alert>}
               <p className="text-xs text-muted-foreground">The complainant signs the printed copy. There is no digital signature in this version.</p>
             </CardContent>

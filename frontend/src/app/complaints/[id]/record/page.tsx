@@ -14,11 +14,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ApiError, api } from "@/lib/api";
 import { langName } from "@/lib/languages";
 import type { Draft, Segment } from "@/lib/types";
+import { useComplainantLanguage } from "@/lib/complainant-language";
 import { useComplaint } from "@/lib/use-complaint";
 
 /** Step 1: listen. On Stop, the statement is prepared automatically (step 2). */
 export default function RecordPage() {
   const { id } = useParams<{ id: string }>();
+  const [complainantLanguage, setComplainantLanguage] = useComplainantLanguage(id);
   const router = useRouter();
   const { complaint: c, error, reload } = useComplaint(id);
   const [segments, setSegments] = useState<Segment[]>([]);
@@ -74,6 +76,7 @@ export default function RecordPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-4">
               <Recorder complaintId={id} language={c.narration_language} onSegment={upsert} onStopped={prepareStatement}
+                        complainantLanguage={complainantLanguage} onComplainantLanguageChange={setComplainantLanguage}
                         title="Listen to the complaint"
                         description={`Press Start and talk with the complainant as you normally would. When you press Stop, the statement is prepared automatically in ${langName(c.narration_language)}. Audio is not stored.`} />
               <ComplainantForm key={JSON.stringify(c.complainant)} complaintId={id} initial={c.complainant} />

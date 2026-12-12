@@ -20,8 +20,11 @@ type State = "idle" | "connecting" | "recording" | "paused" | "stopping";
  * transcript entry. Pauses are detected in the browser and each utterance is streamed over a WebSocket;
  * speech in any language comes back converted into the complaint's language. Audio is never stored.
  */
-export function Recorder({ complaintId, language, onSegment, onStopped, onRecordingChange, title = "Listen", description, disabled }: {
+export function Recorder({ complaintId, language, onSegment, onStopped, onRecordingChange, title = "Listen", description, disabled,
+  complainantLanguage = "", onComplainantLanguageChange }: {
   complaintId: string; language: string; onSegment: (s: Segment) => void;
+  complainantLanguage?: string;                   // the complainant's language: a hint when detection is unsure
+  onComplainantLanguageChange?: (code: string) => void;
   onStopped?: () => void;                         // after Stop, once the last words are transcribed
   onRecordingChange?: (recording: boolean) => void;
   title?: string; description?: string; disabled?: boolean;
@@ -35,6 +38,8 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
   const [lang, setLang] = useState("auto");
   const langRef = useRef(lang);
   langRef.current = lang;
+  const fallbackRef = useRef(complainantLanguage);
+  fallbackRef.current = complainantLanguage;
   const [level, setLevel] = useState(0);
   const [speaking, setSpeaking] = useState(false);
   const [pending, setPendingState] = useState(0);
@@ -82,7 +87,8 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
 
   const sendTurn = () => {
     if (ws.current?.readyState === WebSocket.OPEN) {
-      ws.current.send(JSON.stringify({ type: "turn", speaker: "conversation", language: langRef.current }));
+      ws.current.send(JSON.stringify({ type: "turn", speaker: "conversation", language: langRef.current,
+                                       fallback: fallbackRef.current || undefined }));
     }
   };
 
@@ -91,6 +97,7 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     fd.append("file", blob, "utterance.wav");
     fd.append("speaker", "conversation");
     fd.append("language", langRef.current);
+    if (fallbackRef.current) fd.append("fallback", fallbackRef.current);
     const res = await fetch(`${apiUrl()}/complaints/${complaintId}/segments/audio`, {
       method: "POST", headers: { Authorization: `Bearer ${getToken()}` }, body: fd,
     });
@@ -205,6 +212,17 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
             {LANGUAGES.map((l) => <option key={l.code} value={l.code}>Spoken language: {l.name}</option>)}
           </Select>
         </div>
+        {onComplainantLanguageChange && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Complainant’s language:</span>
+            <Select aria-label="Complainant’s language" className="h-8 w-48 text-xs" value={complainantLanguage}
+                    disabled={active} onChange={(e) => onComplainantLanguageChange(e.target.value)}>
+              <option value="">Not sure — detect</option>
+              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </Select>
+            <span>Each utterance is still detected automatically; this is used when detection is unsure.</span>
+          </div>
+        )}
         {active && (
           <div className="flex items-center gap-3">
             <div className="h-3 w-48 overflow-hidden rounded-full bg-muted" aria-label="Microphone level">

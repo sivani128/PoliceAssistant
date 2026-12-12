@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ApiError, api } from "@/lib/api";
 import { langName } from "@/lib/languages";
 import type { Block, ConsistencyAlert, Draft, MissingField, Segment } from "@/lib/types";
+import { useComplainantLanguage } from "@/lib/complainant-language";
 import { useComplaint } from "@/lib/use-complaint";
 
 const bySeq = (a: Segment, b: Segment) => a.seq - b.seq;
@@ -27,6 +28,7 @@ const bySeq = (a: Segment, b: Segment) => a.seq - b.seq;
 /** Step 2: the statement (all corrections applied) + Step 3: add more details, any number of times. */
 export default function StatementPage() {
   const { id } = useParams<{ id: string }>();
+  const [complainantLanguage, setComplainantLanguage] = useComplainantLanguage(id);
   const router = useRouter();
   const { complaint: c, error, reload } = useComplaint(id);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -185,7 +187,7 @@ export default function StatementPage() {
                   <h2 className="mb-2 flex items-baseline gap-2 text-lg font-semibold">
                     Statement <span className="text-xs font-normal text-muted-foreground">v{draft.version} · first person · {langName(c.narration_language)}</span>
                   </h2>
-                  <DraftEditor blocks={statementBlocks} segments={segments} language={c.narration_language} disabled={saving}
+                  <DraftEditor blocks={statementBlocks} segments={segments} language={c.narration_language} disabled={saving} complaintId={id}
                                onChange={(b) => save([...b, ...additionBlocks])} onHover={(ids) => setHover(new Set(ids ?? []))} />
                 </section>
 
@@ -199,17 +201,18 @@ export default function StatementPage() {
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <Recorder complaintId={id} language={c.narration_language} onSegment={upsert} onStopped={onStopped}
+                              complainantLanguage={complainantLanguage} onComplainantLanguageChange={setComplainantLanguage}
                               onRecordingChange={setRecording} title="Record additional information"
                               disabled={saving || converting}
-                              description="Ask your questions and let her answer. When you press Stop, her answers are turned into statement sentences — questions are left out." />
+                              description="Ask your questions and let the complainant answer. When you press Stop, the answers are turned into statement sentences — questions are left out." />
                     {converting && (
-                      <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Turning her answers into statement sentences…</p>
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Turning the answers into statement sentences…</p>
                     )}
 
                     {additionBlocks.length > 0 && (
                       <div className="space-y-2 rounded-lg border-2 border-primary/40 bg-primary/5 p-3">
                         <p className="text-sm font-semibold">To be added to the statement</p>
-                        <DraftEditor blocks={additionBlocks} segments={segments} language={c.narration_language} disabled={saving} hideAdd
+                        <DraftEditor blocks={additionBlocks} segments={segments} language={c.narration_language} disabled={saving} hideAdd complaintId={id}
                                      onChange={(b) => save([...statementBlocks, ...b])} onHover={(ids) => setHover(new Set(ids ?? []))} />
                         <div className="flex flex-wrap gap-2">
                           <Button size="lg" className="flex-1" onClick={submitAddition} disabled={saving || recording || converting}>
@@ -222,7 +225,7 @@ export default function StatementPage() {
                     {additionBlocks.length === 0 && pendingIds.size > 0 && !converting && (
                       <Alert>
                         <AlertDescription className="space-y-2">
-                          <p>Only questions were heard, so there is nothing to add to the statement. Anything that needs her confirmation is listed on the right.</p>
+                          <p>Only questions were heard, so there is nothing to add to the statement. Anything that needs the complainant’s confirmation is listed on the right.</p>
                           <div className="flex gap-2">
                             <Button size="sm" onClick={() => save(statementBlocks)} disabled={saving}>OK</Button>
                             <Button size="sm" variant="outline" onClick={discardAddition} disabled={saving}>Discard recording</Button>

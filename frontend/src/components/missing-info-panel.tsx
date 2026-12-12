@@ -82,7 +82,7 @@ export function MissingInfoPanel({
             <ShieldCheck className="h-4 w-4" /> Crucial information identified
             {identified.length > 0 && <Badge variant="success">{identified.length}</Badge>}
           </CardTitle>
-          <CardDescription>In the complainant’s own words, checked against what she said.</CardDescription>
+          <CardDescription>In the complainant’s own words, checked against what was said.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-1.5">
           {identified.length === 0 && <p className="text-sm text-muted-foreground">None identified yet.</p>}
@@ -91,7 +91,7 @@ export function MissingInfoPanel({
                  className="rounded-md border border-success/40 bg-success/5 px-2 py-1.5 text-sm">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-success">
                 {c.status === "complainant_does_not_know" ? <HelpCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                {c.label}{c.status === "complainant_does_not_know" && <span className="font-normal text-muted-foreground"> · she does not know</span>}
+                {c.label}{c.status === "complainant_does_not_know" && <span className="font-normal text-muted-foreground"> · not known to the complainant</span>}
               </div>
               <p lang={language}>“{c.quote}”</p>
             </div>

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DictateButton, appendText } from "@/components/dictate-button";
 import { FlagList } from "@/components/flag-list";
 import { PlaceholderText } from "@/components/placeholder-text";
 import { NOT_KNOWN_PHRASE } from "@/lib/languages";
@@ -25,9 +26,10 @@ export function blockProblems(b: Block): string[] {
 const ORIGIN_LABEL: Record<Block["origin"], string> = { ai: "AI draft", officer_edited: "Edited by officer", officer: "Added by officer" };
 
 function BlockCard({
-  block, index, total, segSeq, language, disabled, onChange, onMove, onHover,
+  block, index, total, segSeq, language, disabled, onChange, onMove, onHover, complaintId,
 }: {
   block: Block; index: number; total: number; segSeq: Map<string, number>; language: string; disabled?: boolean;
+  complaintId?: string;
   onChange: (b: Block) => void; onMove: (dir: -1 | 1) => void; onHover: (ids: string[] | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -73,7 +75,11 @@ function BlockCard({
       {editing ? (
         <div className="space-y-2">
           <Textarea lang={language} value={text} onChange={(e) => setText(e.target.value)} rows={Math.max(3, Math.ceil(text.length / 80))} className="narrative" />
-          <p className="text-xs text-muted-foreground">Only write what the complainant said. Keep [[UNKNOWN:…]] markers until you have the answer. You can type in any language, including English: it is converted into the statement language when you save.</p>
+          {complaintId && (
+            <DictateButton complaintId={complaintId} disabled={disabled} label="Speak the correction"
+                           onText={(t) => setText((v) => appendText(v, t))} />
+          )}
+          <p className="text-xs text-muted-foreground">Only write what the complainant said. Keep [[UNKNOWN:…]] markers until you have the answer. Type or speak in any language, including English: it is converted into the statement language.</p>
           <div className="flex gap-2">
             <Button size="sm" disabled={disabled} onClick={() => { onChange({ ...block, text, status: "pending" }); setEditing(false); }}>Save paragraph</Button>
             <Button size="sm" variant="ghost" onClick={() => { setText(block.text); setEditing(false); }}>Cancel</Button>
@@ -93,6 +99,10 @@ function BlockCard({
                   <Input lang={language} autoFocus className="h-8 w-64" placeholder="Complainant's answer, in their words"
                          value={fill.value} onChange={(e) => setFill({ key, value: e.target.value })}
                          onKeyDown={(e) => e.key === "Enter" && replacePlaceholder(key, fill.value)} />
+                  {complaintId && (
+                    <DictateButton complaintId={complaintId} disabled={disabled} label="Speak"
+                                   onText={(t) => setFill((f) => (f ? { ...f, value: appendText(f.value, t) } : f))} />
+                  )}
                   <Button size="sm" disabled={disabled} onClick={() => replacePlaceholder(key, fill.value)}>Insert</Button>
                   <Button size="sm" variant="ghost" onClick={() => setFill(null)}>Cancel</Button>
                 </>
@@ -138,10 +148,11 @@ function BlockCard({
 }
 
 export function DraftEditor({
-  blocks, segments, language, disabled, onChange, onHover, hideAdd,
+  blocks, segments, language, disabled, onChange, onHover, hideAdd, complaintId,
 }: {
   blocks: Block[]; segments: Segment[]; language: string; disabled?: boolean;
   onChange: (blocks: Block[]) => void; onHover: (ids: string[] | null) => void; hideAdd?: boolean;
+  complaintId?: string;
 }) {
   const [newText, setNewText] = useState("");
   const segSeq = new Map(segments.map((s) => [s.id, s.seq]));
@@ -162,13 +173,19 @@ export function DraftEditor({
     <div className="space-y-3">
       {blocks.map((b, i) => (
         <BlockCard key={`${b.id}-${b.text.length}-${b.status}`} block={b} index={i} total={blocks.length} segSeq={segSeq}
-                   language={language} disabled={disabled} onChange={(nb) => update(i, nb)} onMove={(d) => move(i, d)} onHover={onHover} />
+                   language={language} disabled={disabled} onChange={(nb) => update(i, nb)} onMove={(d) => move(i, d)} onHover={onHover}
+                   complaintId={complaintId} />
       ))}
       {!hideAdd && <div className="space-y-2 rounded-lg border border-dashed p-3">
-        <p className="text-xs font-medium text-muted-foreground">Type a paragraph yourself (only what the complainant said)</p>
+        <p className="text-xs font-medium text-muted-foreground">Add a paragraph yourself, by voice or typing (only what the complainant said)</p>
         <Textarea lang={language} value={newText} onChange={(e) => setNewText(e.target.value)} rows={2}
-          placeholder="Type in any language — it is converted into the statement language when saved" />
-        <Button size="sm" variant="outline" onClick={add} disabled={disabled || !newText.trim()}><Plus /> Add paragraph</Button>
+          placeholder="Speak or type in any language — it is converted into the statement language" />
+        <div className="flex flex-wrap items-start gap-2">
+          {complaintId && (
+            <DictateButton complaintId={complaintId} disabled={disabled} onText={(t) => setNewText((v) => appendText(v, t))} />
+          )}
+          <Button size="sm" variant="outline" onClick={add} disabled={disabled || !newText.trim()}><Plus /> Add paragraph</Button>
+        </div>
       </div>}
     </div>
   );

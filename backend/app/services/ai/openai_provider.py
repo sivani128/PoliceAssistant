@@ -65,9 +65,10 @@ class GroqProvider(_ChatJSONProvider):
     name = "groq"
 
     @classmethod
-    def from_settings(cls, s):
+    def from_settings(cls, s, model: str | None = None):
         from openai import OpenAI
         if not s.groq_api_key:
             raise RuntimeError("GROQ_API_KEY is required for LLM_PROVIDER=groq")
-        return cls(OpenAI(api_key=s.groq_api_key, base_url=s.groq_base_url, timeout=s.llm_timeout_seconds),
-                   s.groq_model)
+        # One client retry only: when the free limit is used up we switch models instead of waiting.
+        return cls(OpenAI(api_key=s.groq_api_key, base_url=s.groq_base_url, timeout=s.llm_timeout_seconds,
+                          max_retries=1), model or s.groq_model)

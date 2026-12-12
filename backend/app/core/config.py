@@ -32,7 +32,11 @@ class Settings(BaseSettings):
 
     # AI providers
     llm_provider: Literal["openai", "azure", "groq", "mock"] = "mock"
-    stt_provider: Literal["openai", "azure", "groq", "mock"] = "mock"
+    stt_provider: Literal["openai", "azure", "groq", "groq-turbo", "wispr", "mock"] = "mock"
+    # Backup speech-to-text, used automatically when the main one fails (only if its key is set)
+    stt_fallback_provider: Literal["groq-turbo", "wispr", "openai", "azure", "groq", "none"] = "groq-turbo"
+    wispr_api_key: str | None = None
+    wispr_api_url: str = "https://platform-api.wisprflow.ai/api/v1/dash/api"
     openai_api_key: str | None = None
     openai_model: str = "gpt-4.1"
     openai_whisper_model: str = "whisper-1"
@@ -46,7 +50,13 @@ class Settings(BaseSettings):
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_model: str = "openai/gpt-oss-120b"
     groq_whisper_model: str = "whisper-large-v3"
+    groq_whisper_fallback_model: str = "whisper-large-v3-turbo"  # backup speech model, same key
     llm_timeout_seconds: int = 60
+    # Drafting backup: if the main model fails (free-tier limit used up, outage), try these Groq models on the
+    # same key (comma-separated; empty = none), then LLM_FALLBACK_PROVIDER if its key is set.
+    groq_fallback_models: str = "openai/gpt-oss-20b"
+    llm_fallback_provider: Literal["openai", "azure", "groq", "none"] = "none"
+    llm_retry_max_wait_seconds: int = 20
 
     # Automatic speaker detection (officer voiceprint). Disabled if the model file is absent.
     speaker_model_path: str = "/models/voxceleb_resnet34_LM.onnx"
@@ -63,6 +73,14 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     # Extra allowed origins as a regex, e.g. ".*" for a local demo or "https://.*\\.onrender\\.com" when hosted
     cors_origin_regex: str | None = None
+
+    @field_validator("stt_fallback_provider", "stt_provider", mode="before")
+    @classmethod
+    def _retired_providers(cls, v):
+        # Bhashini was removed as a backup; old .env / Render settings that still say "bhashini" keep working.
+        if isinstance(v, str) and v.strip().lower() == "bhashini":
+            return "groq-turbo"
+        return v
 
     @field_validator("database_url")
     @classmethod
@@ -82,14 +100,27 @@ class Settings(BaseSettings):
                 raise ValueError("DEMO_MODE must be false in prod")
         return self
 
+    def has_stt_key(self, p: str) -> bool:
+        return self._has_key(p)
+
+    def _has_key(self, p: str) -> bool:
+        return {"groq": bool(self.groq_api_key), "openai": bool(self.openai_api_key),
+                "wispr": bool(self.wispr_api_key),
+                "groq-turbo": bool(self.groq_api_key),
+                "azure": bool(self.azure_openai_api_key and self.azure_openai_endpoint)}.get(p, False)
+
     def provider_status(self) -> dict:
-        """Which AI services are really configured. A provider without its key falls back to the offline mock."""
-        def has_key(p: str) -> bool:
-            return {"groq": bool(self.groq_api_key), "openai": bool(self.openai_api_key),
-                    "azure": bool(self.azure_openai_api_key and self.azure_openai_endpoint)}.get(p, False)
+        """Which AI services are really configured. A provider without its key falls back to the offline mock.
+
+        Speech-to-text uses the backup provider (STT_FALLBACK_PROVIDER) when the main one has no key, and
+        automatically when the main one fails."""
+        has_key = self._has_key
+        backup = self.stt_fallback_provider if has_key(self.stt_fallback_provider) else None
+        stt = self.stt_provider if has_key(self.stt_provider) else (backup or "mock")
         return {"llm": self.llm_provider if has_key(self.llm_provider) else "mock",
-                "stt": self.stt_provider if has_key(self.stt_provider) else "mock",
-                "llm_key_set": has_key(self.llm_provider), "stt_key_set": has_key(self.stt_provider)}
+                "stt": stt,
+                "stt_fallback": backup if backup and backup != stt else None,
+                "llm_key_set": has_key(self.llm_provider), "stt_key_set": stt != "mock"}
 
 
 @lru_cache
