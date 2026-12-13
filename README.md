@@ -35,6 +35,8 @@ docker compose up --build
 
 If the main speech-to-text model fails (outage or free-tier limit), the app switches automatically to a backup on the same Groq key: Whisper large-v3-turbo (`STT_FALLBACK_PROVIDER=groq-turbo`, the default). `openai` or `azure` can be used instead if their keys are set.
 
+Language identification: Whisper's own language guess is weak on short Indian-language turns. With `SARVAM_API_KEY` set, Sarvam AI (built for 22 Indian languages) decides the spoken language and Whisper then transcribes in that language; the language buttons on the New Complaint page use it too. Without the key, or if Sarvam fails or is unsure, the app checks Whisper's guess against the script and common words of what was heard.
+
 Drafting has a backup too: if `openai/gpt-oss-120b` on Groq hits the free-tier limit or fails, the same key switches to `openai/gpt-oss-20b` (`GROQ_FALLBACK_MODELS`), then to `LLM_FALLBACK_PROVIDER` (openai / azure) if its key is set. If every option is busy, the officer sees a clear "wait a minute and try again" message; nothing is lost.
 
 `LLM_PROVIDER` / `STT_PROVIDER` can also be `openai` or `azure` (recommended for real use: Indian region, zero data retention).

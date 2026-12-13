@@ -16,6 +16,7 @@ from app.db.session import SessionLocal
 from app.models import User
 from app.services import audit, intake
 from app.services.ai.llm_base import AIUnavailable, get_llm_provider
+from app.services.speech import sarvam_lid
 from app.services.speech.stt_base import get_stt_provider
 from app.services.speech.wav import InvalidAudio, inspect_wav, read_limited
 
@@ -30,6 +31,16 @@ def _run(user_id: uuid.UUID, wav: bytes, purpose: str, hint: str | None, ip: str
         duration = inspect_wav(wav, s.max_utterance_seconds, s.max_utterance_bytes)
     except InvalidAudio as e:
         raise HTTPException(422, str(e)) from e
+    if purpose == "language":
+        # Sarvam (built for Indian languages) decides the language when its key is set
+        g = sarvam_lid.detect_or_none(wav, s)
+        lang = intake.DETECTED_ALIASES.get(g.language or "", g.language) if g else None
+        if g and (lang in intake.SUPPORTED or intake.named_language(g.transcript)):
+            named = intake.named_language(g.transcript)
+            out = {"heard": g.transcript.strip(), "language": named or lang, "how": "named" if named else "sarvam"}
+            _audit(user_id, ip, {"purpose": purpose, "duration_ms": duration, "provider": "sarvam",
+                                 "language": out["language"], "how": out["how"], "probability": g.probability})
+            return out
     stt = get_stt_provider()
     if purpose == "matter" and hint in intake.SUPPORTED:
         # The language is already known: listen in it, with the words to expect, instead of guessing the language
@@ -56,6 +67,11 @@ def _run(user_id: uuid.UUID, wav: bytes, purpose: str, hint: str | None, ip: str
                 clear, how = cat is not None, "keywords" if cat else "none"
         out.update(category=cat, clear=clear, how=how)
         details.update(category=cat, how=how)
+    _audit(user_id, ip, details)
+    return out
+
+
+def _audit(user_id: uuid.UUID, ip: str | None, details: dict) -> None:
     db = SessionLocal()
     try:
         user = db.get(User, user_id)
@@ -63,7 +79,6 @@ def _run(user_id: uuid.UUID, wav: bytes, purpose: str, hint: str | None, ip: str
         db.commit()
     finally:
         db.close()
-    return out
 
 
 @router.post("/voice")

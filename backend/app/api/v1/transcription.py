@@ -34,12 +34,14 @@ from app.models import User
 from app.schemas import Segment
 from app.services import audit
 from app.services import complaint_service as svc
+from app.services import intake
 from app.services.ai.llm_base import AIUnavailable, get_llm_provider
 from app.services.lexicon import SUPPORTED_NARRATION_LANGUAGES
 from app.services import voiceprint
 from app.services.ai import fact_guard as fg
 from app.services.speech import speaker as spk
 from app.services.speech.stt_base import get_stt_provider
+from app.services.speech import sarvam_lid
 from app.services.speech.wav import InvalidAudio, inspect_wav, read_limited
 
 router = APIRouter(prefix="/complaints", tags=["speech"])
@@ -87,8 +89,17 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
         stt = get_stt_provider()
         prompt = current["original_text"] if (current and hint) else None
         fb = fallback if fallback in SUPPORTED_NARRATION_LANGUAGES else None
+        # Sarvam (when its key is set) decides the spoken language; Whisper then transcribes in that language
+        lid = sarvam_lid.detect_or_none(wav, get_settings()) if hint is None else None
+        lid_lang = intake.DETECTED_ALIASES.get(lid.language or "", lid.language) if lid else None
+        if lid_lang in SUPPORTED_NARRATION_LANGUAGES:
+            hint = lid_lang
+            prompt = current["original_text"] if current else None
         # with detection on, Whisper ignores the language; a backup that cannot detect uses it
         result = stt.transcribe(wav, hint or fb or narr, prompt, detect=hint is None)
+        if hint is None and result.text:
+            # Whisper's guess on a short turn is often "Hindi" for Marathi or "English" for romanised speech
+            result.language = intake.refine_detected(result.language, result.text)
         spoken = result.language or hint or fb or narr
         if spoken not in SUPPORTED_NARRATION_LANGUAGES:
             # detection gave a language we do not handle (e.g. Urdu for Punjabi or Hindi speech) -> retry in the

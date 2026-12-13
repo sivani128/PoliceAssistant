@@ -35,6 +35,8 @@ services:
         sync: false
       - key: STT_FALLBACK_PROVIDER    # backup speech model on the same Groq key
         value: groq-turbo
+      - key: SARVAM_API_KEY           # optional: language identification for Indian languages (dashboard.sarvam.ai)
+        sync: false
 
   - type: web
     name: policeassistant-web

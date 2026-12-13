@@ -131,3 +131,34 @@ def test_change_statement_language(client):
 def test_health_answers_head_for_uptime_monitors(client):
     assert client.get("/health").status_code == 200
     assert client.head("/health").status_code == 200
+
+
+def _tone_wav(seconds=1.0, rate=16000):
+    import io, math, struct, wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<h", int(6000 * math.sin(2 * math.pi * 200 * i / rate)))
+                               for i in range(int(seconds * rate))))
+    return buf.getvalue()
+
+
+def test_language_button_uses_sarvam_when_configured(client, monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1 import intake as intake_api
+    from app.services.speech import sarvam_lid
+    real = intake_api.get_settings()
+    fake = SimpleNamespace(**{k: getattr(real, k) for k in ("max_utterance_seconds", "max_utterance_bytes",
+                                                             "sarvam_stt_url", "sarvam_min_probability")},
+                           sarvam_api_key="k", provider_status=lambda: {"stt": "groq"})
+    monkeypatch.setattr(intake_api, "get_settings", lambda: fake)
+    h = login(client, "off")
+    for said, code, want, how in [("ನನ್ನ ಹೆಸರು ರವಿ", "kn-IN", "kn", "sarvam"),
+                                  ("Punjabi", "en-IN", "pa", "named"),          # said the language's name in English
+                                  ("माझं नाव सुनील आहे", "mr-IN", "mr", "sarvam")]:
+        monkeypatch.setattr(sarvam_lid, "detect", lambda *a, _s=said, _c=code, **k: sarvam_lid.LanguageGuess(
+            sarvam_lid.to_app_code(_c), 0.9, _s))
+        r = client.post("/api/v1/intake/voice", headers=h, data={"purpose": "language"},
+                        files={"file": ("a.wav", _tone_wav(), "audio/wav")})
+        assert r.status_code == 200, r.text
+        assert (r.json()["language"], r.json()["how"]) == (want, how), r.json()

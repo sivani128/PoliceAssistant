@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     stt_provider: Literal["openai", "azure", "groq", "groq-turbo", "wispr", "mock"] = "mock"
     # Backup speech-to-text, used automatically when the main one fails (only if its key is set)
     stt_fallback_provider: Literal["groq-turbo", "wispr", "openai", "azure", "groq", "none"] = "groq-turbo"
+    # Language identification (optional): Sarvam AI detects which Indian language is spoken, then Whisper
+    # transcribes in that language. Key from dashboard.sarvam.ai. Without it, Whisper's own guess is used.
+    sarvam_api_key: str | None = None
+    sarvam_stt_url: str = "https://api.sarvam.ai/speech-to-text"
+    sarvam_min_probability: float = 0.5
     wispr_api_key: str | None = None
     wispr_api_url: str = "https://platform-api.wisprflow.ai/api/v1/dash/api"
     openai_api_key: str | None = None
@@ -120,6 +125,7 @@ class Settings(BaseSettings):
         return {"llm": self.llm_provider if has_key(self.llm_provider) else "mock",
                 "stt": stt,
                 "stt_fallback": backup if backup and backup != stt else None,
+                "language_id": "sarvam" if self.sarvam_api_key else "whisper",
                 "llm_key_set": has_key(self.llm_provider), "stt_key_set": stt != "mock"}
 
 

@@ -73,9 +73,10 @@ class WhisperProvider:
             if lp:
                 conf = round(math.exp(sum(lp) / len(lp)), 3)
         duration = getattr(r, "duration", None)
+        # when asked to detect, report only what Whisper detected: never the hint, which would look like a detection
         spoken = to_code(getattr(r, "language", None)) if detect else language
         # a cough or a noise must not become "धन्यवाद" / "Thank you" (see hallucination.py)
         text, _ = hallucination.clean(r.text or "", segs)
         return TranscriptionResult(text=text, confidence=conf,
                                    duration_ms=int(float(duration) * 1000) if duration else 0,
-                                   provider=self.name, model=self.model, language=spoken or language)
+                                   provider=self.name, model=self.model, language=spoken if detect else language)

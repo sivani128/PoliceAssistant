@@ -67,13 +67,63 @@ def script_language(text: str) -> str | None:
     return max(counts, key=counts.get) if counts else None
 
 
+# Very common words that tell languages apart when Whisper's own guess is unreliable: Marathi vs Hindi (both written
+# in Devanagari), and every language when Whisper writes the words in English letters ("mera naam ...").
+MARATHI_WORDS = {"आहे", "आहेत", "माझं", "माझा", "माझी", "माझे", "नाही", "काय", "होतं", "होती", "होता", "आणि", "मला", "तुम्ही",
+                 "आम्ही", "झाली", "झाला", "गेली", "गेला", "साहेब", "आमच्या", "माझ्या", "काल"}
+HINDI_WORDS = {"है", "हैं", "मेरा", "मेरी", "मेरे", "नहीं", "और", "था", "थी", "थे", "हूँ", "हूं", "गया", "गई", "मैं", "हम",
+               "क्या", "आप", "को", "से", "में"}
+ROMAN_WORDS = {
+    "hi": {"mera", "meri", "mere", "naam", "hai", "hain", "nahi", "aur", "tha", "thi", "kal", "gaya", "gayi", "main",
+           "hum", "aap", "kya", "ko", "se", "mein", "saab", "sahab"},
+    "mr": {"majha", "majhi", "maza", "mazi", "maaza", "aahe", "ahe", "nahi", "kay", "hota", "hoti", "aani", "mala",
+           "tumhi", "amhi", "zali", "zala", "saheb", "naav", "nav"},
+    "pa": {"tusi", "tussi", "sanu", "assi", "kiwe", "kithe", "ji", "hega", "nu", "vich", "da", "di", "de", "naal", "kal"},
+    "gu": {"maru", "mari", "maro", "che", "chhe", "nathi", "ane", "hatu", "hati", "kale", "saheb", "tame", "ame"},
+    "bn": {"amar", "ami", "achhe", "ache", "nei", "kal", "ar", "ki", "apni", "tumi", "naam", "bolchi"},
+    "ta": {"en", "enn", "peyar", "irukku", "illa", "naan", "neenga", "enna", "aiyya", "nethu"},
+    "te": {"naa", "peru", "undi", "ledu", "nenu", "meeru", "emi", "ninna", "garu"},
+    "kn": {"nanna", "hesaru", "ide", "illa", "naanu", "neevu", "enu", "ninne", "saar"},
+    "ml": {"ente", "peru", "aanu", "illa", "njan", "ningal", "enthu", "innale", "saare"},
+}
+
+
+def word_language(text: str) -> str | None:
+    """A language suggested by common words in the text, or None when the words do not clearly point to one."""
+    words = [w.strip(".,!?।:;\"'()").casefold() for w in (text or "").split()]
+    if not words:
+        return None
+    mr, hi = sum(w in MARATHI_WORDS for w in words), sum(w in HINDI_WORDS for w in words)
+    if mr >= 2 and mr > hi:
+        return "mr"
+    if hi >= 2 and hi > mr:
+        return "hi"
+    scores = {lang: sum(w in vocab for w in words) for lang, vocab in ROMAN_WORDS.items()}
+    best = max(scores, key=scores.get)
+    second = sorted(scores.values())[-2]
+    if scores[best] >= 2 and scores[best] > second:
+        return best
+    return None
+
+
 def pick_language(detected: str | None, text: str) -> tuple[str | None, str]:
-    """(language, how): how is "named", "detected" or "script"; language None when we cannot tell."""
+    """(language, how): how is "named", "words", "detected" or "script"; language None when we cannot tell.
+
+    Order: a language's name said in a short answer; a distinct script (Gurmukhi, Tamil, ...) in what was written;
+    common words (Marathi vs Hindi, or romanised words); then Whisper's own guess."""
     named = named_language(text)
     if named:
         return named, "named"
     d = DETECTED_ALIASES.get(detected or "", detected)
     by_script = script_language(text)
+    if by_script and by_script not in ("en", "hi"):          # a script only one supported language uses
+        return by_script, "script"
+    by_words = word_language(text)
+    if by_words and (by_words != d):
+        if by_script == "hi" and by_words in ("hi", "mr"):
+            return by_words, "words"
+        if by_script in (None, "en"):
+            return by_words, "words"
     if d in SUPPORTED:
         # trust detection unless the words came back in a clearly different script
         if not by_script or by_script == "en" or _SCRIPT_OF.get(d) == _SCRIPT_OF.get(by_script):
@@ -165,3 +215,16 @@ MATTER_HINTS = {
     "or": "ଚୋରି, ଗାଡ଼ି, ମୋବାଇଲ, ଟଙ୍କା, ଠକେଇ, OTP, ନିଖୋଜ, ହଜିଗଲା, ମାଡ଼",
     "en": "theft, stolen, bike, phone, money, online fraud, OTP, missing, lost, beaten, fight",
 }
+
+
+def refine_detected(detected: str | None, text: str) -> str | None:
+    """Whisper's language guess for a recorded turn, corrected by the script and common words of what it wrote.
+    (No "language name" rule here: in a conversation, saying "Punjabi" does not mean speaking Punjabi.)"""
+    d = DETECTED_ALIASES.get(detected or "", detected)
+    by_script = script_language(text)
+    if by_script and by_script not in ("en", "hi") and by_script in SUPPORTED:
+        return by_script
+    by_words = word_language(text)
+    if by_words and by_words != d and (by_script in (None, "en") or (by_script == "hi" and by_words in ("hi", "mr"))):
+        return by_words
+    return d
