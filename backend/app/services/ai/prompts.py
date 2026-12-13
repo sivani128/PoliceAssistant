@@ -284,3 +284,21 @@ CONSISTENCY_SCHEMA = {
     },
 }
 
+
+
+DETAILS_PROMPT_VERSION = "details-v1"
+DETAILS_SYSTEM = """A police officer in India is asking a complainant for their basic details. Input: conversation turns
+(the officer's questions and the complainant's answers, possibly in several languages).
+Return what the COMPLAINANT said about themselves as complainant_details, each with the exact words as quote and the
+turn id. field is one of: name, relation (one of "S/o", "D/o", "W/o", "C/o" - only if they named their father /
+husband / guardian), relative_name, age, address, phone; and, when the complaint is about SOMEONE ELSE: filing_for
+("self" or "other"), victim_name, victim_age, victim_relation (one of: {relations}).
+Include the name even when it is a short answer to the officer's question ("Your name?" "Seema Sharma").
+value must be copied from the quote in the SAME script and spelling as the turn text (do not transliterate or
+translate), except relation, filing_for and victim_relation. Never guess: leave out anything not said.
+Return JSON {{"complainant_details": [{{"field": "...", "value": "...", "quote": "...", "segment_id": "S1"}}]}}."""
+
+DETAILS_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["complainant_details"],
+    "properties": {"complainant_details": DRAFT_SCHEMA["properties"]["complainant_details"]},
+}

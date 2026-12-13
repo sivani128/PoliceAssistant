@@ -79,6 +79,23 @@ def put_complainant(cid: uuid.UUID, body: Complainant, request: Request, user: U
     return body
 
 
+@router.post("/{cid}/complainant/from-conversation")
+def complainant_from_conversation(cid: uuid.UUID, request: Request, user: User = Depends(content_user),
+                                  db: Session = Depends(get_db)):
+    """Basic-details step: fill EMPTY complainant fields from what was said so far (verified quotes, small model).
+    What the officer typed is never overwritten; filled fields are marked for the officer to check."""
+    from app.services.ai import drafting
+    c = svc.get_for_user(db, user, cid, lock=True)
+    svc.require_owner(user, c)
+    svc.require_editable(c)
+    suggestions = drafting.extract_details(get_llm_provider(light=True), svc.turns(db, c))
+    filled = svc.prefill_complainant(c, suggestions)
+    if filled:
+        audit.record(db, user, "complainant.prefill", "complaint", c.id, {"fields": filled}, client_ip(request))
+    db.commit()
+    return {"complainant": svc.get_complainant(c), "filled": filled}
+
+
 # ---------------------------------------------------------------- transcript
 @router.post("/{cid}/segments", response_model=Segment, status_code=201)
 def add_typed_segment(cid: uuid.UUID, body: SegmentIn, request: Request, user: User = Depends(content_user),

@@ -2,21 +2,26 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Mic } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ComplainantForm } from "@/components/complainant-form";
+import { LanguageBar } from "@/components/language-bar";
+import { Recorder } from "@/components/recorder";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
-import type { ComplaintDetail } from "@/lib/types";
+import type { Complainant, ComplaintDetail, Segment } from "@/lib/types";
 
-/** Step 0: the complainant's basic details (all optional). No language to choose: it is detected from the
- * conversation, and the details are also filled in from what the complainant says. */
+/** Step 1: basic details. The officer records the questions and answers here (or types); the details fill in from
+ * what the complainant says. No language to choose: it is detected and shown at the top to confirm. */
 export default function NewComplaintPage() {
   const router = useRouter();
   const [c, setC] = useState<ComplaintDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [detected, setDetected] = useState<string | null>(null);
+  const [filling, setFilling] = useState(false);
   const started = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (started.current) return;
@@ -25,6 +30,22 @@ export default function NewComplaintPage() {
       .then(setC)
       .catch((e) => setError(e instanceof ApiError ? e.message : "Could not start a new complaint"));
   }, []);
+
+  const fillFromConversation = async () => {
+    if (!c) return;
+    setFilling(true);
+    try {
+      const r = await api.post<{ complainant: Complainant; filled: string[] }>(`/complaints/${c.id}/complainant/from-conversation`, {});
+      if (r.filled.length) setC((prev) => (prev ? { ...prev, complainant: r.complainant } : prev));
+    } catch { /* keep what is there; the officer can type */ }
+    finally { setFilling(false); }
+  };
+  const onSegment = (s: Segment) => {
+    if (s.detected_language) setDetected(s.detected_language);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(fillFromConversation, 2500);    // fill as the answers come in
+  };
+  const reload = async () => { if (c) setC(await api.get<ComplaintDetail>(`/complaints/${c.id}`)); };
 
   return (
     <AppShell roles={["officer", "sho"]}>
@@ -37,9 +58,16 @@ export default function NewComplaintPage() {
         {!c && !error && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Starting…</p>}
         {c && (
           <>
-            <ComplainantForm complaintId={c.id} initial={c.complainant} />
+            {c.language_auto && detected && (
+              <LanguageBar complaintId={c.id} detected={detected} onDone={() => { setDetected(null); void reload(); }} onError={setError} />
+            )}
+            <Recorder complaintId={c.id} language={c.narration_language} onSegment={onSegment}
+                      onStopped={() => { if (timer.current) clearTimeout(timer.current); void fillFromConversation(); }}
+                      title="Ask for the basic details" />
+            {filling && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Filling in the details…</p>}
+            <ComplainantForm key={JSON.stringify(c.complainant)} complaintId={c.id} initial={c.complainant} />
             <Button size="lg" variant="brand" className="w-full" onClick={() => router.push(`/complaints/${c.id}/record`)}>
-              <Mic /> Start recording
+              Next: what happened <ArrowRight />
             </Button>
           </>
         )}

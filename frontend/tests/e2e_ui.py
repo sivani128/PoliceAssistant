@@ -38,7 +38,8 @@ async def main():
         await pg.wait_for_url("**/complaints/new")
         await pg.wait_for_selector("#cn", timeout=20000)
         ok(await pg.locator("#lang, #clang").count() == 0, "no language to choose on the first page")
-        ok(await pg.get_by_role("button", name="Start recording").count() == 1, "first page shows the complainant's details and Start recording")
+        ok(await pg.get_by_role("button", name="Start", exact=True).count() == 1 and await pg.get_by_role("button", name="Next: what happened").count() == 1,
+           "first page: record the basic details here, then Next")
 
         # complainant details validation (inline message, nothing lost)
         await pg.fill("#ca", "abc")
@@ -54,7 +55,7 @@ async def main():
         ok(await pg.locator("#vr").count() == 1, "'Someone else' shows the person's name, relation and age")
         await pg.select_option("#vr", "son")
         await pg.wait_for_timeout(800)
-        await pg.get_by_role("button", name="Start recording").click()
+        await pg.get_by_role("button", name="Next: what happened").click()
         await pg.wait_for_url("**/record", timeout=20000)
         ok(await pg.locator("#cn").count() == 0, "the record page no longer repeats the details form")
 

@@ -303,3 +303,16 @@ def test_detected_language_shown_for_confirmation(client, monkeypatch):
     assert d["language_auto"] is True and d["detected_language"] == "mr"
     ok = client.patch(f"/api/v1/complaints/{cid}/language", json={"narration_language": "mr"}, headers=h).json()
     assert ok["language_auto"] is False and ok["narration_language"] == "mr" and ok["detected_language"] is None
+
+
+
+def test_basic_details_filled_from_conversation(client):
+    h = login(client, "off")
+    cid = client.post("/api/v1/complaints", json={}, headers=h).json()["id"]
+    client.put(f"/api/v1/complaints/{cid}/complainant", json={"phone": "9000000000"}, headers=h)   # typed by officer
+    client.post(f"/api/v1/complaints/{cid}/segments", headers=h, json={
+        "text": "मेरा नाम रमेश कुमार है, मेरे पिता का नाम सुरेश कुमार है। मेरा फोन नंबर 9876543210 है।", "language": "hi"})
+    r = client.post(f"/api/v1/complaints/{cid}/complainant/from-conversation", headers=h).json()
+    assert r["complainant"]["name"] == "रमेश कुमार" and "name" in r["filled"]
+    assert r["complainant"]["phone"] == "9000000000"                 # the officer's entry is never overwritten
+    assert "name" in r["complainant"]["prefilled"]                  # marked "from conversation - please check"

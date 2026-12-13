@@ -541,3 +541,19 @@ def readiness(content: dict) -> list[str]:
 def compose_final_text(content: dict) -> str:
     return "\n\n".join(b["text"] for b in content.get("blocks", [])
                        if b.get("status") != "removed" and not b.get("addition"))
+
+
+
+def extract_details(provider: LLMProvider, turns: list[dict]) -> list[dict]:
+    """Basic-details step: the complainant's own details from the conversation so far, each with a verified quote."""
+    from app.services.ai.prompts import DETAILS_SCHEMA, DETAILS_SYSTEM
+    from app.services.lexicon import RELATION_TYPES as _REL
+    turns = [t for t in _norm_turns(turns) if t["text"].strip()]
+    if not turns:
+        return []
+    alias_to_id = {f"S{i + 1}": t["id"] for i, t in enumerate(turns)}
+    payload = {"turns": [{"id": f"S{i + 1}", "speaker": t["speaker"], "text": t["text"]} for i, t in enumerate(turns)]}
+    r = provider.complete_json(system=DETAILS_SYSTEM.format(relations=", ".join(_REL)),
+                               user=json.dumps(payload, ensure_ascii=False), schema=DETAILS_SCHEMA,
+                               schema_name="complainant_details", task="details")
+    return verify_complainant_details(r.data.get("complainant_details", []), alias_to_id, turns)

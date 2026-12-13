@@ -78,6 +78,21 @@ class MockLLMProvider:
                                                                 or "father" in m.group(0).lower() else "C/o",
                                                                 "quote": m.group(0), "segment_id": t["id"]})
                         break
+        elif task == "details":
+            data = {"complainant_details": []}
+            comp = [t for t in payload["turns"] if t["speaker"] != "officer"]
+            for rx, field in ((_NAME, "name"), (_FATHER, "relative_name"), (_PHONE, "phone")):
+                for t in comp:
+                    m = rx.search(t["text"])
+                    if m:
+                        value = m.group(1) if m.groups() else m.group(0)
+                        data["complainant_details"].append({"field": field, "value": value, "quote": m.group(0),
+                                                            "segment_id": t["id"]})
+                        if field == "relative_name":
+                            data["complainant_details"].append({"field": "relation", "value": "S/o" if "पिता" in m.group(0)
+                                                                or "father" in m.group(0).lower() else "C/o",
+                                                                "quote": m.group(0), "segment_id": t["id"]})
+                        break
         elif task == "consistency":
             data = {"alerts": []}
         elif task == "storyboard":

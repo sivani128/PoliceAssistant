@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Check, Languages, Loader2, Sparkles } from "lucide-react";
+import { Loader2, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ComplaintHeader } from "@/components/complaint-header";
 import { Recorder } from "@/components/recorder";
@@ -12,8 +12,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api";
-import { LANGUAGES, langName, langNative } from "@/lib/languages";
-import { Select } from "@/components/ui/input";
+import { langName } from "@/lib/languages";
+import { LanguageBar } from "@/components/language-bar";
 import type { Draft, Segment } from "@/lib/types";
 import { useComplaint } from "@/lib/use-complaint";
 
@@ -51,18 +51,10 @@ export default function RecordPage() {
   };
 
   const [detected, setDetected] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
   useEffect(() => { if (c) setDetected(c.language_auto ? c.detected_language ?? null : null); }, [c]);
   const upsert = (s: Segment) => {
     if (s.detected_language) setDetected(s.detected_language);
     setSegments((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s]));
-  };
-  // the officer confirms (or changes) the language Sarvam/Whisper identified; everything heard is converted into it
-  const confirmLanguage = async (lang: string) => {
-    setConfirming(true);
-    try { await api.patch(`/complaints/${id}/language`, { narration_language: lang }); setDetected(null); reload(); }
-    catch (e) { setGenError(e instanceof ApiError ? e.message : "Could not set the language"); }
-    finally { setConfirming(false); }
   };
 
   return (
@@ -75,18 +67,7 @@ export default function RecordPage() {
           } />
           {c.stt_note && <Alert variant="warning" className="mb-4"><AlertDescription>{c.stt_note}</AlertDescription></Alert>}
           {c.language_auto && detected && (
-            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-brand/40 bg-brand/5 px-4 py-2.5 text-sm" data-testid="language-detected">
-              <Languages className="h-4 w-4 text-brand" />
-              <span>Language detected: <b>{langName(detected)}</b> <span lang={detected}>— {langNative(detected)}</span></span>
-              <Button size="sm" variant="brand" disabled={confirming} onClick={() => confirmLanguage(detected)}>
-                {confirming ? <Loader2 className="animate-spin" /> : <Check />} Confirm
-              </Button>
-              <Select aria-label="Change language" className="h-8 w-44 text-xs" value="" disabled={confirming}
-                      onChange={(e) => e.target.value && confirmLanguage(e.target.value)}>
-                <option value="">Change…</option>
-                {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name} — {l.native}</option>)}
-              </Select>
-            </div>
+            <LanguageBar complaintId={id} detected={detected} onDone={() => { setDetected(null); reload(); }} onError={setGenError} />
           )}
           {preparing && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
