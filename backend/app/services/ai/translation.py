@@ -28,6 +28,13 @@ def recheck_translation(source_text: str, text: str) -> list[dict]:
     return [f.to_dict() for f in fg.check_translation(source_text, text)]
 
 
+def _is_english(text: str) -> bool:
+    """English copy check: almost all letters are Latin (a few names in other scripts are tolerated)."""
+    letters = [ch for ch in text if ch.isalpha()]
+    latin = sum(1 for ch in letters if ch.isascii())
+    return not letters or latin / len(letters) >= 0.9
+
+
 def turns_to_english(provider: LLMProvider, turns: list[dict], source_lang: str) -> tuple[list[dict], dict]:
     """English reading copy of the conversation: [{id, text, flags}] in the same order. One AI call for all turns;
     any turn missing from the answer is translated on its own. Numbers are checked like every translation."""
@@ -51,12 +58,16 @@ def turns_to_english(provider: LLMProvider, turns: list[dict], source_lang: str)
     out = []
     for t in turns:
         text = got.get(t["id"]) or ""
+        if text and not _is_english(text):
+            text = ""                                   # Urdu / Hindi left in: translate this turn on its own
         if not text and t["text"].strip():
             try:
                 text = translate(provider, t["text"], source_lang, "en")[0]
             except Exception:  # noqa: BLE001
                 text = ""
+        if text and not _is_english(text):
+            text = ""
         flags = recheck_translation(t["text"], text) if text else [
-            fg.Flag("NOT_CONVERTED", fg.WARNING, "Could not translate this turn into English.").to_dict()]
+            fg.Flag("NOT_CONVERTED", fg.WARNING, "Could not translate this turn into English. Try the refresh button.").to_dict()]
         out.append({"id": t["id"], "text": text, "flags": flags})
     return out, info

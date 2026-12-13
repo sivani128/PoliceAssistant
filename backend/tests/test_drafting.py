@@ -250,3 +250,24 @@ def test_typed_language_detection():
     assert typed_language("मेरा पर्स [[UNKNOWN:TIME]] को", "hi") is None  # placeholder letters ignored
     assert typed_language("My purse was stolen", "en") is None
     assert typed_language("12345", "hi") is None
+
+
+
+def test_empty_statement_is_retried_then_reported():
+    import pytest
+    calls = []
+
+    class LLM:
+        def __init__(self, answers): self.answers = answers
+        def complete_json(self, *, task, **k):
+            calls.append(task)
+            from app.services.ai.llm_base import LLMResult
+            return LLMResult(self.answers.pop(0), "p", "m", 0)
+
+    empty = {"blocks": [], "checklist": [], "omitted_segments": [], "complainant_details": [], "needs_confirmation": []}
+    good = {**empty, "blocks": [{"text": "मेरा बेटा मुझे घर से निकाल रहा है।", "source_segment_ids": ["S1"]}]}
+    turns = [{"id": "a", "speaker": "conversation", "text": "मेरा बेटा मुझे घर से बाहर निकाल रहा है।"}]
+    content, _ = drafting.generate_draft(LLM([empty, good]), "hi", turns)
+    assert calls == ["draft", "draft_retry"] and len(content["blocks"]) == 1
+    with pytest.raises(drafting.DraftError):
+        drafting.generate_draft(LLM([empty, empty]), "hi", turns)

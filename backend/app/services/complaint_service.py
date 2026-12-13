@@ -201,6 +201,10 @@ def turns(db: Session, c: Complaint) -> list[dict]:
             for s in list_segments(db, c)]
 
 
+def _has_arabic_script(text: str) -> bool:
+    return any(0x0600 <= ord(ch) <= 0x06FF or 0x0750 <= ord(ch) <= 0x077F for ch in text)
+
+
 def convert_to_narration_language(c: Complaint, text: str, spoken_language: str,
                                   provider: LLMProvider) -> tuple[str, list[dict]]:
     """Speech or typing in another language is converted into the complaint's language.
@@ -211,6 +215,11 @@ def convert_to_narration_language(c: Complaint, text: str, spoken_language: str,
         return text, []                    # auto mode: kept as spoken until the language is settled
     try:
         converted, flags, _ = tr.translate(provider, text, spoken_language, c.narration_language)
+        if converted and c.narration_language != "ur" and _has_arabic_script(converted):
+            # Urdu-script words left in (Hindi and Urdu are one spoken language): convert once more
+            again, flags2, _ = tr.translate(provider, converted, "mixed", c.narration_language)
+            if again and not _has_arabic_script(again):
+                converted, flags = again, flags2
         if converted:
             return converted, flags
     except Exception:

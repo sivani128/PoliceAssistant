@@ -1,12 +1,8 @@
-"""Sarvam AI speech-to-text as the LAST-RESORT backup for complaint recordings.
-
-Used only when both Groq speech models (Whisper large-v3, then large-v3-turbo) fail — outage, rate limit or
-network. In normal operation complaint recordings never go to Sarvam. Mode "transcribe" keeps the original
-language and script (no translation).
+"""Sarvam AI speech-to-text (built for Indian languages): the MAIN speech-to-text when SARVAM_API_KEY is set
+(SARVAM_PRIMARY_STT, default on), with Groq Whisper as the automatic backup. Mode "transcribe" keeps the original
+language and script (no translation); language_code "unknown" lets Sarvam identify the language.
 """
 from __future__ import annotations
-
-import time
 
 from app.services.speech.sarvam_lid import to_app_code
 from app.services.speech.stt_base import TranscriptionResult
@@ -34,13 +30,14 @@ class SarvamSTTProvider:
             import httpx
             post = httpx.post
         code = "unknown" if detect else _TO_SARVAM.get(language, "unknown")
-        t0 = time.monotonic()
         r = post(self.url, headers={"api-subscription-key": self.api_key},
                  files={"file": ("utterance.wav", wav, "audio/wav")},
                  data={"language_code": code, "mode": "transcribe"}, timeout=self.timeout)
         r.raise_for_status()
         j = r.json()
         spoken = to_app_code(j.get("language_code")) if detect else language
-        return TranscriptionResult(text=str(j.get("transcript") or "").strip(), confidence=None,
-                                   duration_ms=int((time.monotonic() - t0) * 1000), provider="sarvam",
-                                   model=str(j.get("model") or "sarvam-stt"), language=spoken or language)
+        from app.services.speech import hallucination
+        text, _ = hallucination.clean(str(j.get("transcript") or ""), None)   # a cough is not "धन्यवाद"
+        return TranscriptionResult(text=text, confidence=None, duration_ms=0,   # 0: the app measures the audio itself
+                                   provider="sarvam", model=str(j.get("model") or "sarvam-stt"),
+                                   language=spoken or language)

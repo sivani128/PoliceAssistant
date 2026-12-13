@@ -47,6 +47,9 @@ class FallbackSTTProvider:
 
 
 def _provider(s, which: str) -> STTProvider:
+    if which == "sarvam":
+        from app.services.speech.sarvam_provider import SarvamSTTProvider
+        return SarvamSTTProvider.from_settings(s)
     if which == "wispr":
         from app.services.speech.wispr_provider import WisprFlowProvider
         return WisprFlowProvider.from_settings(s)
@@ -62,7 +65,7 @@ def get_stt_provider() -> STTProvider:
         chain = _provider(s, st["stt"])
         if st["stt_fallback"]:
             chain = FallbackSTTProvider(chain, _provider(s, st["stt_fallback"]))
-        if getattr(s, "sarvam_api_key", None):
+        if getattr(s, "sarvam_api_key", None) and st["stt"] != "sarvam":
             # last resort only: Sarvam is used for a recording just when every Groq speech model has failed
             from app.services.speech.sarvam_provider import SarvamSTTProvider
             chain = FallbackSTTProvider(chain, SarvamSTTProvider.from_settings(s))

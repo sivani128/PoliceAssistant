@@ -95,7 +95,7 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
             # often mixes up Marathi/Hindi); the officer sees it at the top and confirms. Then Whisper as usual.
             votes = dict(c.language_votes or {})
             n = int(votes.get("_lid", 0))
-            if hint is None and n < LID_UTTERANCES:
+            if hint is None and n < LID_UTTERANCES and s.provider_status()["stt"] != "sarvam":   # Sarvam STT detects itself
                 lid = sarvam_lid.detect_or_none(wav, s)
                 votes["_lid"] = n + 1
                 c.language_votes = votes
@@ -103,6 +103,13 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
                 if lid_lang in SUPPORTED_NARRATION_LANGUAGES:
                     hint = lid_lang
             fb = fb or c.detected_language       # e.g. Odia detected earlier -> later Odia speech goes to Sarvam
+            if hint is None and language_mode == "auto" and c.detected_language:
+                hint = c.detected_language       # the language heard most so far (no per-utterance guessing)
+        elif language_mode == "auto" and narr in SUPPORTED_NARRATION_LANGUAGES:
+            # language known (detected and confirmed, or chosen): transcribe every utterance in it. Whisper's own
+            # per-utterance guess writes Hindi as Urdu script, as English letters, or even translates it to English.
+            hint = narr
+            prompt = current["original_text"] if current else None
         # Whisper writes every language except Odia; Odia goes to Sarvam (services/speech/routing.py)
         # with detection on, Whisper ignores the language; a backup that cannot detect uses it
         result = route.transcribe(stt, wav, hint or fb or narr, prompt, detect=hint is None, expect=(fb, narr))
@@ -114,6 +121,10 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
             # detection gave a language we do not handle (e.g. Urdu for Punjabi or Hindi speech) -> retry in the
             # complainant's language if the officer set one, otherwise in the statement language
             spoken = fb or narr
+            result = route.transcribe(stt, wav, spoken, None, detect=False)
+        if result.text and spoken != "ur" and _mostly_arabic_script(result.text):
+            # Hindi/Punjabi speech written in Urdu script: redo it in the complaint's language
+            spoken = spoken if spoken in SUPPORTED_NARRATION_LANGUAGES else narr
             result = route.transcribe(stt, wav, spoken, None, detect=False)
         if not result.text:
             db.rollback()
@@ -145,6 +156,12 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
 
 
 LID_UTTERANCES = 6            # Sarvam language identification only while the language is unknown
+
+
+def _mostly_arabic_script(text: str) -> bool:
+    letters = [ch for ch in text if ch.isalpha()]
+    arabic = sum(1 for ch in letters if 0x0600 <= ord(ch) <= 0x06FF or 0x0750 <= ord(ch) <= 0x077F)
+    return bool(letters) and arabic / len(letters) > 0.3
 
 
 def _script_flags(spoken: str | None, text: str) -> list[dict]:

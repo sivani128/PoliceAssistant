@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     sarvam_api_key: str | None = None
     sarvam_stt_url: str = "https://api.sarvam.ai/speech-to-text"
     sarvam_min_probability: float = 0.5
+    # Sarvam (built for Indian languages) is the main speech-to-text when its key is set; Groq Whisper is the backup
+    sarvam_primary_stt: bool = True
     wispr_api_key: str | None = None
     wispr_api_url: str = "https://platform-api.wisprflow.ai/api/v1/dash/api"
     openai_api_key: str | None = None
@@ -123,6 +125,12 @@ class Settings(BaseSettings):
         has_key = self._has_key
         backup = self.stt_fallback_provider if has_key(self.stt_fallback_provider) else None
         stt = self.stt_provider if has_key(self.stt_provider) else (backup or "mock")
+        if self.sarvam_api_key and self.sarvam_primary_stt:
+            # Sarvam first; the Whisper service that would otherwise be main becomes the backup
+            return {"llm": self.llm_provider if has_key(self.llm_provider) else "mock",
+                    "stt": "sarvam", "stt_fallback": stt if stt != "mock" else None,
+                    "language_id": "sarvam", "stt_last_resort": None,
+                    "llm_key_set": has_key(self.llm_provider), "stt_key_set": True}
         return {"llm": self.llm_provider if has_key(self.llm_provider) else "mock",
                 "stt": stt,
                 "stt_fallback": backup if backup and backup != stt else None,

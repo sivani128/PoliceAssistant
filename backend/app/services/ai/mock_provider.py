@@ -36,7 +36,7 @@ class MockLLMProvider:
 
     def complete_json(self, *, system: str, user: str, schema: dict, schema_name: str, task: str) -> LLMResult:
         payload = json.loads(user)
-        if task == "draft":
+        if task in ("draft", "draft_retry"):
             turns = payload["turns"]
             new = set(payload.get("new_turn_ids") or [t["id"] for t in turns])
             comp = [t for t in turns if t["speaker"] != "officer"]
@@ -106,13 +106,16 @@ class MockLLMProvider:
             else:
                 data = {"who": "other", "sure": False}
         elif task == "translate_turns":
-            data = {"turns": [{"id": t["id"], "translation": f"[MOCK EN] {t['text']}"} for t in payload["turns"]]}
+            data = {"turns": [{"id": t["id"], "translation": f"[MOCK EN] English translation of {len(t['text'].split())} words"}
+                              for t in payload["turns"]]}
         elif task == "matter":
             from app.services.intake import keyword_category
             cat = keyword_category(payload.get("complainant_said", ""))
             data = {"category": cat or "other", "clear": cat is not None}
         else:
-            data = {"translation": f"[MOCK {payload['target_language'].upper()} TRANSLATION] {payload['text']}"}
+            data = {"translation": (f"[MOCK EN TRANSLATION] {len(payload['text'].split())} words"
+                                    if payload["target_language"] == "en"
+                                    else f"[MOCK {payload['target_language'].upper()} TRANSLATION] {payload['text']}")}
         return LLMResult(data=data, provider=self.name, model=self.model, latency_ms=0)
 
 

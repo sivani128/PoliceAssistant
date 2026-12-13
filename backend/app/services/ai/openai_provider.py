@@ -94,5 +94,5 @@ class GroqProvider(_ChatJSONProvider):
         p = cls(OpenAI(api_key=s.groq_api_key, base_url=s.groq_base_url, timeout=s.llm_timeout_seconds,
                        max_retries=1), model or s.groq_model)
         # free tier: low effort keeps the statement request inside the per-minute token limit (GROQ_DRAFT_EFFORT)
-        p.EFFORT = {"draft": getattr(s, "groq_draft_effort", "low")}
+        p.EFFORT = {"draft": getattr(s, "groq_draft_effort", "low"), "draft_retry": "medium"}
         return p

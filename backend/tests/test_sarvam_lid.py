@@ -107,3 +107,28 @@ def test_only_odia_recordings_go_to_sarvam(monkeypatch):
     assert routing.transcribe(w, b"x", "or", settings=settings(key=None)).text == "whisper text"   # no key: Whisper
     monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
     assert routing.transcribe(w, b"x", "or", settings=s).text == "whisper text"                    # Sarvam down
+
+
+def test_sarvam_is_the_main_speech_to_text_when_its_key_is_set(monkeypatch):
+    from app.core.config import Settings
+    from app.services.speech import stt_base
+    from app.services.speech.sarvam_provider import SarvamSTTProvider
+    s = Settings(stt_provider="groq", groq_api_key="g", sarvam_api_key="k")
+    st = s.provider_status()
+    assert st["stt"] == "sarvam" and st["stt_fallback"] == "groq" and st["stt_last_resort"] is None
+    monkeypatch.setattr("app.core.config.get_settings", lambda: s)
+    chain = stt_base.get_stt_provider()
+    assert isinstance(chain, stt_base.FallbackSTTProvider) and isinstance(chain.primary, SarvamSTTProvider)
+    assert chain.backup.name.startswith("groq") or "whisper" in type(chain.backup).__name__.lower()
+    off = Settings(stt_provider="groq", groq_api_key="g", sarvam_api_key="k", sarvam_primary_stt=False).provider_status()
+    assert off["stt"] == "groq" and off["stt_last_resort"] == "sarvam"
+    assert Settings(stt_provider="groq", groq_api_key="g").provider_status()["stt"] == "groq"   # no key: Whisper
+
+
+def test_sarvam_text_gets_the_cough_filter():
+    from app.services.speech.sarvam_provider import SarvamSTTProvider
+    p = SarvamSTTProvider("k", "u", post=lambda *a, **k: Resp({"transcript": "धन्यवाद।", "language_code": "hi-IN"}))
+    assert p.transcribe(b"x", "hi").text == ""
+    p = SarvamSTTProvider("k", "u", post=lambda *a, **k: Resp({"transcript": "मेरा फोन चोरी हो गया", "language_code": "hi-IN"}))
+    r = p.transcribe(b"x", "hi", detect=True)
+    assert r.text == "मेरा फोन चोरी हो गया" and r.language == "hi" and r.duration_ms == 0

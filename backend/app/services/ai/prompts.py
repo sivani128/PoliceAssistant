@@ -25,7 +25,8 @@ Your ONLY job is to write down what the COMPLAINANT said as a clear written comp
 or advise.
 
 STRICT RULES
-1. Write in {language_name} (same script). Write in the first person, as the complainant ("I", "my", "मैं", "मेरा").
+1. Write in {language_name} (same script) only. Turns may contain speech written in another script (Hindi in Urdu
+   script, words in English letters): read it as speech and write it in {language_name}. Write in the first person, as the complainant ("I", "my", "मैं", "मेरा").
 2. Arrange events in chronological order. Group related sentences into short paragraphs (blocks).
 3. Facts come ONLY from the complainant. Questions (the officer's) are not facts. In unlabelled "conversation" turns,
    recognise questions from their wording ("कब हुआ?", "क्या आपने देखा?") and do not treat them as statements.
@@ -214,6 +215,8 @@ RULES
 5. Preserve uncertainty words ("I think", "maybe", "around") with equivalent uncertainty in {target_name}.
 6. Do not introduce legal terms that are not in the original.
 7. Use plain, everyday {target_name}.
+8. Write the WHOLE translation in {target_name} script only. Words in Urdu (Arabic) script or in English letters that
+   are part of the speech are rewritten in {target_name}; never leave them in another script.
 Return JSON {{"translation": "..."}}.
 """
 
@@ -231,6 +234,8 @@ RULES
 3. Keep every number, date, time, amount, vehicle number, phone number and ID exactly as written (same digits).
 4. Write personal names, shop names and place names in English letters; do not translate them.
 5. Keep uncertainty words ("I think", "maybe", "around"). Do not add legal terms.
+6. The output is ENGLISH ONLY, in English letters. The input may mix Hindi in Devanagari, Hindi in Urdu (Arabic) script
+   and English: translate ALL of it into English. Never output Urdu, Hindi or any other script.
 Return JSON {{"turns": [{{"id": "<same id>", "translation": "..."}}]}} with one item per input turn, same ids.
 """
 

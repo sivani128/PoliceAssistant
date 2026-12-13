@@ -43,7 +43,7 @@ def _norm_turns(turns) -> list[dict]:
 
 
 def _call(provider: LLMProvider, language: str, turns: list[dict], extra: str = "", extra_payload: dict | None = None,
-          category: str | None = None):
+          category: str | None = None, task: str = "draft"):
     alias_to_id = {f"S{i + 1}": t["id"] for i, t in enumerate(turns)}
     id_to_alias = {v: k for k, v in alias_to_id.items()}
     system = DRAFT_SYSTEM.format(language_name=SUPPORTED_NARRATION_LANGUAGES.get(language, language),
@@ -55,7 +55,7 @@ def _call(provider: LLMProvider, language: str, turns: list[dict], extra: str = 
     if extra_payload:
         payload.update(extra_payload(id_to_alias) if callable(extra_payload) else extra_payload)
     result = provider.complete_json(system=system, user=json.dumps(payload, ensure_ascii=False), schema=DRAFT_SCHEMA,
-                                    schema_name="complaint_draft", task="draft")
+                                    schema_name="complaint_draft", task=task)
     if not isinstance(result.data.get("blocks"), list):
         raise DraftError("AI returned an invalid draft structure.")
     return result, alias_to_id
@@ -342,6 +342,14 @@ def generate_draft(provider: LLMProvider, language: str, turns, category: str | 
     if not any(t["speaker"] in STATEMENT_SPEAKERS and t["text"].strip() for t in turns):
         raise DraftError("No narration from the complainant to draft from.")
     result, alias_to_id = _call(provider, language, turns, category=category)
+    if not _parse_blocks(result.data, alias_to_id, "b"):
+        # never accept an empty statement when there is speech: one more careful attempt
+        result, alias_to_id = _call(provider, language, turns, category=category, task="draft_retry", extra=(
+            "\nIMPORTANT: a previous attempt returned no paragraphs. The turns DO contain the complainant's account, "
+            "mixed with the officer's questions (and possibly in mixed scripts, e.g. Hindi written in Urdu script or "
+            "English letters). Write the complainant's account as the first-person statement."))
+        if not _parse_blocks(result.data, alias_to_id, "b"):
+            raise DraftError("The AI returned an empty statement. Press Re-create statement to try again.")
     data = result.data
     checklist = verify_checklist(data.get("checklist", []), alias_to_id, turns)
     extras = _extras(data, alias_to_id, turns, checklist)

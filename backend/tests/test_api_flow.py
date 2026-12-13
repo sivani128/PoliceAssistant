@@ -179,7 +179,7 @@ def test_conversation_in_english_tab(client):
     r = client.post(f"/api/v1/complaints/{c['id']}/conversation/english", headers=h)
     assert r.status_code == 200, r.text
     turns = r.json()["turns"]
-    assert [t["text"] for t in turns] == ["[MOCK EN] मेरा फोन 12 तारीख को खो गया", "[MOCK EN] उसका नंबर 98765 43210 था"]
+    assert len(turns) == 2 and all(t["text"].startswith("[MOCK EN]") and t["text"].isascii() for t in turns)
     # nothing changes in the complaint itself
     assert client.get(f"/api/v1/complaints/{c['id']}", headers=h).json()["segments"][0]["text"] == "मेरा फोन 12 तारीख को खो गया"
     # another officer cannot read it
@@ -316,3 +316,50 @@ def test_basic_details_filled_from_conversation(client):
     assert r["complainant"]["name"] == "रमेश कुमार" and "name" in r["filled"]
     assert r["complainant"]["phone"] == "9000000000"                 # the officer's entry is never overwritten
     assert "name" in r["complainant"]["prefilled"]                  # marked "from conversation - please check"
+
+
+
+def test_known_language_is_used_for_every_utterance_and_urdu_script_is_redone(client, monkeypatch):
+    from app.api.v1 import transcription as tr
+    from app.services.speech.stt_base import TranscriptionResult
+    calls = []
+
+    class STT:
+        name = "groq"
+        def transcribe(self, wav, language, prompt=None, detect=False):
+            calls.append((language, detect))
+            if detect:                                   # Whisper's own guess: Urdu script for Hindi speech
+                return TranscriptionResult("جس کو بولتا ہے", None, 900, "groq", "whisper", "ur")
+            return TranscriptionResult("जिसको बोलते हैं विश्रांतवाडी", None, 900, "groq", "whisper", language)
+
+    monkeypatch.setattr(tr, "get_stt_provider", lambda: STT())
+    h = login(client, "off")
+    cid = client.post("/api/v1/complaints", json={"narration_language": "hi"}, headers=h).json()["id"]
+    r = client.post(f"/api/v1/complaints/{cid}/segments/audio", headers=h, data={"language": "auto"},
+                    files={"file": ("a.wav", _tone_wav(), "audio/wav")})
+    assert r.status_code == 201 and r.json()["text"] == "जिसको बोलते हैं विश्रांतवाडी"
+    assert calls == [("hi", False)]                      # language known: no per-utterance guessing at all
+    assert tr._mostly_arabic_script("جس کو بولتا ہے") and not tr._mostly_arabic_script("जिसको बोलते हैं")
+
+
+
+def test_english_copy_never_shows_urdu_or_hindi():
+    from app.services.ai import translation as tr
+    from app.services.ai.llm_base import LLMResult
+
+    class P:
+        def complete_json(self, *, task, user, **k):
+            if task == "translate_turns":            # the small model "translates" into Urdu
+                return LLMResult({"turns": [{"id": "a", "translation": "میرا بیٹا مجھے گھر سے نکال رہا ہے"}]}, "p", "m", 0)
+            return LLMResult({"translation": "My son is throwing me out of the house."}, "p", "m", 0)
+
+    out, _ = tr.turns_to_english(P(), [{"id": "a", "speaker": "conversation", "text": "मेरा बेटा मुझे घर से निकाल रहा है"}], "hi")
+    assert out[0]["text"] == "My son is throwing me out of the house."
+
+    class Bad:
+        def complete_json(self, *, task, **k):
+            return LLMResult({"turns": [{"id": "a", "translation": "میرا بیٹا"}]} if task == "translate_turns"
+                             else {"translation": "میرا بیٹا"}, "p", "m", 0)
+
+    out, _ = tr.turns_to_english(Bad(), [{"id": "a", "speaker": "conversation", "text": "मेरा बेटा"}], "hi")
+    assert out[0]["text"] == "" and out[0]["flags"][0]["code"] == "NOT_CONVERTED"   # flagged, never shown as English
