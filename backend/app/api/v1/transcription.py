@@ -42,6 +42,7 @@ from app.services.ai import fact_guard as fg
 from app.services.speech import speaker as spk
 from app.services.speech.stt_base import get_stt_provider
 from app.services.speech import routing as route
+from app.services.speech import sarvam_lid
 from app.services.speech.wav import InvalidAudio, inspect_wav, read_limited
 
 router = APIRouter(prefix="/complaints", tags=["speech"])
@@ -89,6 +90,19 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
         stt = get_stt_provider()
         prompt = current["original_text"] if (current and hint) else None
         fb = fallback if fallback in SUPPORTED_NARRATION_LANGUAGES else None
+        if c.language_auto:
+            # language not known yet: Sarvam identifies it for the first few utterances (Whisper cannot hear Odia and
+            # often mixes up Marathi/Hindi); the officer sees it at the top and confirms. Then Whisper as usual.
+            votes = dict(c.language_votes or {})
+            n = int(votes.get("_lid", 0))
+            if hint is None and n < LID_UTTERANCES:
+                lid = sarvam_lid.detect_or_none(wav, s)
+                votes["_lid"] = n + 1
+                c.language_votes = votes
+                lid_lang = intake.DETECTED_ALIASES.get(lid.language or "", lid.language) if lid else None
+                if lid_lang in SUPPORTED_NARRATION_LANGUAGES:
+                    hint = lid_lang
+            fb = fb or c.detected_language       # e.g. Odia detected earlier -> later Odia speech goes to Sarvam
         # Whisper writes every language except Odia; Odia goes to Sarvam (services/speech/routing.py)
         # with detection on, Whisper ignores the language; a backup that cannot detect uses it
         result = route.transcribe(stt, wav, hint or fb or narr, prompt, detect=hint is None, expect=(fb, narr))
@@ -104,6 +118,7 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
         if not result.text:
             db.rollback()
             return {}
+        svc.vote_language(c, spoken, result.text)          # auto mode: count what was said in each language
         text, flags = svc.convert_to_narration_language(c, result.text, spoken, get_llm_provider())
         flags = flags + speaker_flags + _script_flags(spoken, result.text)
         dur = result.duration_ms or duration
@@ -119,12 +134,17 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
                       "spoken_language": spoken, "converted": spoken != narr,
                       "provider": result.provider, "model": result.model}, ip)
         db.commit()
+        if c.language_auto:
+            seg = {**seg, "detected_language": c.detected_language}
         return seg
     except Exception:
         db.rollback()
         raise
     finally:
         db.close()
+
+
+LID_UTTERANCES = 6            # Sarvam language identification only while the language is unknown
 
 
 def _script_flags(spoken: str | None, text: str) -> list[dict]:

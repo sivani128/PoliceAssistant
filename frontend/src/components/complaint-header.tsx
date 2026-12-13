@@ -18,8 +18,10 @@ export function ComplaintHeader({ c, step, actions, onLanguageChanged }: {
   const canChange = !!onLanguageChanged && EDITABLE.includes(c.status);
 
   const change = async (lang: string) => {
-    if (lang === c.narration_language) return;
-    const what = c.draft
+    if (lang === "auto" || (lang === c.narration_language && !c.language_auto)) return;
+    const what = c.language_auto
+      ? `Write the statement in ${langName(lang)}? Everything heard so far will be converted into it.`
+      : c.draft
       ? `Write the statement in ${langName(lang)} instead of ${langName(c.narration_language)}? Everything heard will be converted and the statement re-created (earlier versions stay in History).`
       : `Write the statement in ${langName(lang)} instead of ${langName(c.narration_language)}?`;
     if (!confirm(what)) return;
@@ -46,7 +48,8 @@ export function ComplaintHeader({ c, step, actions, onLanguageChanged }: {
           {canChange ? (
             <label className="flex items-center gap-2 text-sm">
               <span className="text-muted-foreground">Statement language:</span>
-              <Select className="h-9 w-52" value={c.narration_language} disabled={busy} onChange={(e) => change(e.target.value)}>
+              <Select className="h-9 w-52" value={c.language_auto ? "auto" : c.narration_language} disabled={busy} onChange={(e) => change(e.target.value)}>
+                {c.language_auto && <option value="auto">Detect from conversation</option>}
                 {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name} — {l.native}</option>)}
               </Select>
               {busy && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}

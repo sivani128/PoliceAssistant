@@ -1,4 +1,6 @@
 "use client";
+
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
 import { Check, Sparkles, User, Users } from "lucide-react";
 import { DictateButton } from "@/components/dictate-button";
@@ -17,8 +19,9 @@ type Field = Exclude<keyof Complainant, "prefilled">;
  * (only empty fields; her exact words are shown) and marked "from conversation" until the officer
  * confirms or edits them. Officer-entered values are never overwritten.
  */
-export function ComplainantForm({ complaintId, initial, disabled, compact }: {
+export function ComplainantForm({ complaintId, initial, disabled, compact, open = true, onToggle }: {
   complaintId: string; initial: Complainant; disabled?: boolean; compact?: boolean;
+  open?: boolean; onToggle?: () => void;             // collapsible: one header, fields underneath when open
 }) {
   const [c, setC] = useState<Complainant>(initial);
   const cRef = useRef(c);
@@ -88,17 +91,21 @@ export function ComplainantForm({ complaintId, initial, disabled, compact }: {
 
   return (
     <Card>
-      <CardHeader className={compact ? "pb-1" : undefined}>
-        <CardTitle className="flex items-center gap-2">
-          Complainant details
-          {pendingCount > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">{pendingCount} filled from conversation — please check</span>}
+      <CardHeader className={cn("flex-row items-center justify-between space-y-0", compact || !open ? "py-3" : undefined)}>
+        <CardTitle className="flex items-center gap-2 text-base">
+          {onToggle ? (
+            <button type="button" onClick={onToggle} className="flex items-center gap-2" aria-expanded={open}>
+              {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />} Complainant details
+            </button>
+          ) : "Complainant details"}
+          {pendingCount > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">{pendingCount} to check</span>}
         </CardTitle>
-        <div className="text-xs text-muted-foreground">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
           {saved === "saving" && "Saving…"}{saved === "saved" && "Saved"}
-          {pendingCount > 1 && <button type="button" className="ml-2 underline" onClick={confirmAll} disabled={disabled}>All correct</button>}
+          {pendingCount > 1 && open && <button type="button" className="underline" onClick={confirmAll} disabled={disabled}>All correct</button>}
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
+      {open && <CardContent className="space-y-4">
         {saved === "error" && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Not saved — {saveError}</p>}
         <div className="grid gap-3 sm:grid-cols-6">
           <div className="space-y-1 sm:col-span-3">{label("name", "Complainant’s name *", "cn")}<Input id="cn" {...field("name")} />{speak("name")}</div>
@@ -144,7 +151,7 @@ export function ComplainantForm({ complaintId, initial, disabled, compact }: {
             </div>
           )}
         </fieldset>
-      </CardContent>
+      </CardContent>}
     </Card>
   );
 }

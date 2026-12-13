@@ -48,6 +48,6 @@
 }
 
 /* Story board: a slot that has not been said yet glows softly so the officer notices the gap */
-@keyframes story-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(232, 137, 43, 0); } 50% { box-shadow: 0 0 0 4px rgba(232, 137, 43, 0.22); } }
+@keyframes story-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(232, 137, 43, 0); } 50% { box-shadow: 0 0 0 4px rgba(192, 57, 43, 0.18); } }
 .story-glow { animation: story-glow 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .story-glow { animation: none; } }

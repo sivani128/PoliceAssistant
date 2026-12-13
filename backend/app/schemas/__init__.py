@@ -67,13 +67,14 @@ class UserCreate(BaseModel):
 
 
 class ComplaintCreate(BaseModel):
-    narration_language: str = Field(min_length=2, max_length=8)
+    # empty or "auto": the statement language is detected from the conversation when the statement is prepared
+    narration_language: str = Field(default="auto", min_length=2, max_length=8)
     incident_category: str | None = Field(default=None, max_length=64)
 
     @field_validator("narration_language")
     @classmethod
     def _lang(cls, v: str) -> str:
-        if v not in SUPPORTED_NARRATION_LANGUAGES:
+        if v != "auto" and v not in SUPPORTED_NARRATION_LANGUAGES:
             raise ValueError("Choose one of the supported statement languages")
         return v
 
@@ -105,6 +106,8 @@ class ComplaintSummary(BaseModel):
     status: ComplaintStatus
     narration_language: str
     incident_category: str | None
+    language_auto: bool = False
+    detected_language: str | None = None      # auto mode: shown at the top for the officer to confirm
     created_at: datetime
     updated_at: datetime
     finalized_at: datetime | None
@@ -200,6 +203,7 @@ class Segment(BaseModel):
     duration_ms: int | None
     edited_by_officer: bool
     created_at: str
+    detected_language: str | None = None      # auto mode: language identified so far, for the officer to confirm
 
 
 class FlagModel(BaseModel):

@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Loader2, Sparkles } from "lucide-react";
+import { Check, Languages, Loader2, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { ComplainantForm } from "@/components/complainant-form";
 import { ComplaintHeader } from "@/components/complaint-header";
 import { Recorder } from "@/components/recorder";
 import { StoryBoard } from "@/components/story-board";
@@ -13,15 +12,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api";
-import { langName } from "@/lib/languages";
+import { LANGUAGES, langName, langNative } from "@/lib/languages";
+import { Select } from "@/components/ui/input";
 import type { Draft, Segment } from "@/lib/types";
-import { useComplainantLanguage } from "@/lib/complainant-language";
 import { useComplaint } from "@/lib/use-complaint";
 
 /** Step 1: listen. On Stop, the statement is prepared automatically (step 2). */
 export default function RecordPage() {
   const { id } = useParams<{ id: string }>();
-  const [complainantLanguage, setComplainantLanguage] = useComplainantLanguage(id);
   const router = useRouter();
   const { complaint: c, error, reload } = useComplaint(id);
   const [segments, setSegments] = useState<Segment[]>([]);
@@ -52,7 +50,20 @@ export default function RecordPage() {
     }
   };
 
-  const upsert = (s: Segment) => setSegments((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s]));
+  const [detected, setDetected] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => { if (c) setDetected(c.language_auto ? c.detected_language ?? null : null); }, [c]);
+  const upsert = (s: Segment) => {
+    if (s.detected_language) setDetected(s.detected_language);
+    setSegments((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s]));
+  };
+  // the officer confirms (or changes) the language Sarvam/Whisper identified; everything heard is converted into it
+  const confirmLanguage = async (lang: string) => {
+    setConfirming(true);
+    try { await api.patch(`/complaints/${id}/language`, { narration_language: lang }); setDetected(null); reload(); }
+    catch (e) { setGenError(e instanceof ApiError ? e.message : "Could not set the language"); }
+    finally { setConfirming(false); }
+  };
 
   return (
     <AppShell roles={["officer", "sho"]}>
@@ -63,6 +74,20 @@ export default function RecordPage() {
             c.draft ? <Button variant="outline" onClick={() => router.push(`/complaints/${id}/review`)}>Go to statement</Button> : null
           } />
           {c.stt_note && <Alert variant="warning" className="mb-4"><AlertDescription>{c.stt_note}</AlertDescription></Alert>}
+          {c.language_auto && detected && (
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-brand/40 bg-brand/5 px-4 py-2.5 text-sm" data-testid="language-detected">
+              <Languages className="h-4 w-4 text-brand" />
+              <span>Language detected: <b>{langName(detected)}</b> <span lang={detected}>— {langNative(detected)}</span></span>
+              <Button size="sm" variant="brand" disabled={confirming} onClick={() => confirmLanguage(detected)}>
+                {confirming ? <Loader2 className="animate-spin" /> : <Check />} Confirm
+              </Button>
+              <Select aria-label="Change language" className="h-8 w-44 text-xs" value="" disabled={confirming}
+                      onChange={(e) => e.target.value && confirmLanguage(e.target.value)}>
+                <option value="">Change…</option>
+                {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name} — {l.native}</option>)}
+              </Select>
+            </div>
+          )}
           {preparing && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
               <div className="flex items-center gap-3 rounded-lg border bg-card p-6 shadow-lg">
@@ -77,10 +102,8 @@ export default function RecordPage() {
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-4">
               <Recorder complaintId={id} language={c.narration_language} onSegment={upsert} onStopped={prepareStatement}
-                        complainantLanguage={complainantLanguage} onComplainantLanguageChange={setComplainantLanguage}
                         title="Listen to the complaint"
                         description={`Press Start and talk with the complainant as you normally would. When you press Stop, the statement is prepared automatically in ${langName(c.narration_language)}. Audio is not stored.`} />
-              <ComplainantForm key={JSON.stringify(c.complainant)} complaintId={id} initial={c.complainant} />
             </div>
             <div className="space-y-4">
             <StoryBoard complaintId={id} segments={segments} language={c.narration_language} />
@@ -89,7 +112,12 @@ export default function RecordPage() {
                 <CardTitle>What was heard</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <TranscriptPanel complaintId={id} segments={segments} onChange={setSegments} language={c.narration_language} />
+                <TranscriptPanel complaintId={id} segments={segments} language={c.narration_language}
+                                 onChange={(list) => {
+                                   const d = [...list].reverse().find((x) => x.detected_language)?.detected_language;
+                                   if (d) setDetected(d);
+                                   setSegments(list);
+                                 }} />
                 {genError && <Alert variant="destructive"><AlertDescription>{genError}</AlertDescription></Alert>}
                 <Button size="lg" variant="outline" className="w-full" onClick={prepareStatement} disabled={preparing || segments.length === 0}>
                   <Sparkles /> {c.draft ? "Update the statement" : "Prepare the statement now"}

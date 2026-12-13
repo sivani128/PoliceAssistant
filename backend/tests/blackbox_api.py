@@ -91,10 +91,11 @@ def main():
     # ---------------------------------------------------------------- create validation
     for body, what in [({"narration_language": "xx"}, "unknown statement language"),
                        ({"narration_language": "hi", "incident_category": "murder_case"}, "unknown type of matter"),
-                       ({}, "missing statement language"),
                        ({"narration_language": "hi" * 10}, "over-long language code")]:
         st, _ = call("POST", "/complaints", body, tok)
         check(st == 422, f"create complaint rejects {what} (422)", st)
+    st, auto = call("POST", "/complaints", {}, tok)
+    check(st in (200, 201) and auto.get("language_auto") is True, "create without a language: detected later", st)
     st, c = call("POST", "/complaints", {"narration_language": "hi", "incident_category": "vehicle_theft"}, tok)
     check(st in (200, 201) and c.get("reference_no"), "create complaint with valid data", st)
     cid = c["id"]

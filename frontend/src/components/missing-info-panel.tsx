@@ -17,10 +17,11 @@ import { cn } from "@/lib/utils";
  *     The incident date is also shown as a calendar date calculated from those words.
  */
 export function MissingInfoPanel({
-  content, readiness, language, disabled, onMissingChange, onHover,
+  content, readiness, language, disabled, onMissingChange, onHover, showMissing = true,
 }: {
   content: DraftContent; readiness: string[]; language: string; disabled?: boolean;
   onMissingChange: (m: MissingField[]) => void; onHover?: (ids: string[] | null) => void;
+  showMissing?: boolean;            // false when the story board tiles show what is missing
 }) {
   const active = content.blocks.filter((b) => b.status !== "removed" && !b.addition);
   const approved = active.filter((b) => b.status === "approved").length;
@@ -80,7 +81,7 @@ export function MissingInfoPanel({
         </CardContent>
       </Card>
 
-      <Card className={cn(essentialOpen.length > 0 && "border-destructive/60")}>
+      {showMissing && <Card className={cn(essentialOpen.length > 0 && "border-destructive/60")}>
         <CardHeader className="pb-1">
           <CardTitle className="flex items-center gap-2 text-destructive">
             <CircleAlert className="h-4 w-4" /> Missing crucial information
@@ -99,7 +100,7 @@ export function MissingInfoPanel({
             </div>
           ))}
         </CardContent>
-      </Card>
+      </Card>}
 
       <Card className="border-success/50">
         <CardHeader className="pb-1">

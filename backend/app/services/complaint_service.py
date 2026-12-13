@@ -105,6 +105,9 @@ def _next_reference(db: Session, station: Station) -> str:
 
 
 def create(db: Session, officer: User, language: str, category: str | None) -> Complaint:
+    auto = language == "auto"
+    if auto:
+        language = "hi"          # provisional only; replaced by the language spoken most (settle_language)
     if language not in SUPPORTED_NARRATION_LANGUAGES:
         raise Unprocessable(f"Unsupported language '{language}'")
     if not officer.station_id:
@@ -113,7 +116,7 @@ def create(db: Session, officer: User, language: str, category: str | None) -> C
     cid = uuid.uuid4()
     kp = key_provider()
     c = Complaint(id=cid, reference_no=_next_reference(db, station), station_id=station.id, officer_id=officer.id,
-                  narration_language=language, incident_category=category,
+                  narration_language=language, incident_category=category, language_auto=auto, language_votes={} if auto else None,
                   wrapped_working_dek=kp.wrap(crypto.new_dek(), f"{cid}:working"),
                   wrapped_final_dek=kp.wrap(crypto.new_dek(), f"{cid}:final"))
     db.add(c)
@@ -204,8 +207,8 @@ def convert_to_narration_language(c: Complaint, text: str, spoken_language: str,
 
     The words as spoken are kept separately (original_text) so the officer can check the conversion.
     """
-    if not spoken_language or spoken_language == c.narration_language:
-        return text, []
+    if not spoken_language or spoken_language == c.narration_language or c.language_auto:
+        return text, []                    # auto mode: kept as spoken until the language is settled
     try:
         converted, flags, _ = tr.translate(provider, text, spoken_language, c.narration_language)
         if converted:
@@ -511,6 +514,11 @@ def change_language(db: Session, c: Complaint, user: User, new_lang: str, provid
     require_editable(c)
     if new_lang not in SUPPORTED_NARRATION_LANGUAGES:
         raise Unprocessable(f"Unsupported language '{new_lang}'")
+    if c.language_auto:                      # the officer chose: convert everything heard into that language
+        c.language_votes = {new_lang: 1}
+        res = settle_language(db, c, provider)
+        _touch_for_edit(c)
+        return {"converted_segments": res["converted_segments"], "statement_recreated": False, "to": new_lang}
     old = c.narration_language
     if new_lang == old:
         return {"converted_segments": 0, "statement_recreated": False}
@@ -536,6 +544,43 @@ def change_language(db: Session, c: Complaint, user: User, new_lang: str, provid
         generate_draft(db, c, user, provider)
         recreated = True
     return {"converted_segments": len(rows), "statement_recreated": recreated, "from": old, "to": new_lang}
+
+
+def vote_language(c: Complaint, language: str | None, text: str) -> None:
+    """Auto mode: count how much was said in each language (one utterance or typed entry at a time)."""
+    if not c.language_auto or not language or language not in SUPPORTED_NARRATION_LANGUAGES or not text:
+        return
+    votes = dict(c.language_votes or {})
+    votes[language] = votes.get(language, 0) + len(text.strip())
+    c.language_votes = votes                      # new dict so the change is saved
+
+
+def settle_language(db: Session, c: Complaint, provider: LLMProvider) -> dict | None:
+    """Auto mode, when the statement is first prepared: the statement language becomes the language spoken most
+    (the complainant usually talks far more than the officer). Entries said in another language, or in a mix, are
+    converted into it from the words as spoken. Afterwards the language is fixed (the officer can still change it)."""
+    if not c.language_auto:
+        return None
+    votes = {k: v for k, v in (c.language_votes or {}).items() if not k.startswith("_")}
+    lang = max(votes, key=votes.get) if votes else c.narration_language
+    c.language_auto = False
+    c.narration_language = lang
+    dek = working_dek(c)
+    rows = list(db.execute(select(TranscriptSegment).where(TranscriptSegment.complaint_id == c.id)
+                           .order_by(TranscriptSegment.seq)).scalars())
+    converted = 0
+    for sg in rows:
+        if sg.spoken_language == lang:
+            sg.language = lang
+            continue
+        spoken = crypto.decrypt(dek, sg.original_text_enc, _seg_aad(c, sg.id, "orig"))
+        text, flags = convert_to_narration_language(c, spoken, sg.spoken_language or "mixed", provider)
+        sg.text_enc = crypto.encrypt(dek, text, _seg_aad(c, sg.id, "text"))
+        sg.language = lang
+        sg.flags = [f for f in (sg.flags or []) if f.get("code") in ("SPEAKER_UNSURE", "WRONG_SCRIPT")] + flags
+        converted += 1
+    db.flush()
+    return {"language": lang, "votes": votes, "converted_segments": converted}
 
 
 # ------------------------------------------------------------------ read-back & finalize

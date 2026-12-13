@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (BigInteger, Boolean, DateTime, Enum, Float, ForeignKey, Index, Integer, String, Text,
                         UniqueConstraint, Uuid)
+from sqlalchemy.sql.expression import false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, Blob, JSONType
@@ -88,6 +89,15 @@ class Complaint(Base):
                                                     default=ComplaintStatus.recording)
     narration_language: Mapped[str] = mapped_column(String(8))
     incident_category: Mapped[str | None] = mapped_column(String(64))
+    # statement language not chosen yet: detected from the conversation when the statement is prepared
+    language_auto: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+    language_votes: Mapped[dict | None] = mapped_column(JSONType)       # characters heard per language (auto mode)
+
+    @property
+    def detected_language(self) -> str | None:
+        """Auto mode: the language heard most so far (keys starting with "_" are counters, not languages)."""
+        votes = {k: v for k, v in (self.language_votes or {}).items() if not k.startswith("_")}
+        return max(votes, key=votes.get) if (self.language_auto and votes) else None
 
     wrapped_working_dek: Mapped[bytes | None] = mapped_column(Blob)   # NULL after purge = crypto-shredded
     wrapped_final_dek: Mapped[bytes | None] = mapped_column(Blob)     # NULL after full deletion

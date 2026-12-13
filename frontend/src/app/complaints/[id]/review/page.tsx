@@ -183,14 +183,8 @@ export default function StatementPage() {
           ) : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
               <div className="space-y-4">
-                <div>
-                  <button type="button" className="mb-2 flex items-center gap-2 text-sm font-semibold" onClick={() => setShowDetails(!detailsOpen)}>
-                    {detailsOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                    Complainant details {c.complainant.name ? `— ${c.complainant.name}` : "— name missing"}
-                    {prefilledCount > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">{prefilledCount} to check</span>}
-                  </button>
-                  {detailsOpen && <ComplainantForm key={JSON.stringify(c.complainant)} complaintId={id} initial={c.complainant} compact />}
-                </div>
+                <ComplainantForm key={JSON.stringify(c.complainant)} complaintId={id} initial={c.complainant} compact
+                                 open={detailsOpen} onToggle={() => setShowDetails(!detailsOpen)} />
                 {/* STEP 2 — the statement with all corrections applied */}
                 <section>
                   <h2 className="mb-2 flex items-baseline gap-2 text-lg font-semibold">
@@ -298,9 +292,11 @@ export default function StatementPage() {
 
               <aside className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
                 <StoryBoard complaintId={id} segments={segments} language={c.narration_language} columns={2}
-                            onHover={(ids) => setHover(new Set(ids ?? []))} />
+                            onHover={(ids) => setHover(new Set(ids ?? []))} disabled={saving}
+                            missing={draft.content.missing_fields} onMissingChange={(m) => save(draft.content.blocks, m)} />
                 <ConfirmPanel content={draft.content} language={c.narration_language} onHover={(ids) => setHover(new Set(ids ?? []))} />
                 <MissingInfoPanel content={draft.content} readiness={draft.readiness} language={c.narration_language} disabled={saving}
+                                  showMissing={false}
                                   onMissingChange={(m) => save(draft.content.blocks, m)}
                                   onHover={(ids) => setHover(new Set(ids ?? []))} />
                 <ConsistencyPanel alerts={draft.content.consistency_alerts ?? []} segments={segments} language={c.narration_language}

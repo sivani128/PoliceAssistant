@@ -165,9 +165,10 @@ def test_language_button_uses_sarvam_when_configured(client, monkeypatch):
         assert (r.json()["language"], r.json()["how"]) == (want, how), r.json()
 
 
-def test_recording_does_not_use_sarvam_language_detection():
-    import app.api.v1.transcription as tr      # Sarvam only writes Odia (routing.py)
-    assert not hasattr(tr, "sarvam_lid") and "sarvam_lid" not in pathlib.Path(tr.__file__).read_text()
+def test_recording_uses_sarvam_language_id_only_while_language_is_unknown():
+    import app.api.v1.transcription as tr
+    src = pathlib.Path(tr.__file__).read_text()
+    assert src.count("sarvam_lid.detect_or_none(") == 1 and "if c.language_auto:" in src and tr.LID_UTTERANCES == 6
 
 
 def test_conversation_in_english_tab(client):
@@ -247,3 +248,58 @@ def test_statement_english_check_copy(client):
     after = client.get(f"/api/v1/complaints/{c['id']}", headers=h).json()["draft"]["content"]["blocks"]
     assert [b["text"] for b in after] == [b["text"] for b in d["content"]["blocks"]]     # statement unchanged
     assert client.post(f"/api/v1/complaints/{c['id']}/statement/english", headers=login(client, "off2")).status_code == 403
+
+
+def test_no_language_screen_language_is_the_one_spoken_most(client):
+    h = login(client, "off")
+    c = client.post("/api/v1/complaints", json={}, headers=h).json()            # no language chosen
+    assert c["language_auto"] is True
+    cid = c["id"]
+    client.put(f"/api/v1/complaints/{cid}/complainant", json={"name": "सुनील"}, headers=h)
+    client.post(f"/api/v1/complaints/{cid}/segments", headers=h, json={"text": "What happened?", "language": "en"})
+    long_mr = "माझा मोबाईल काल संध्याकाळी बाजारात चोरीला गेला. मी तिथे भाजी घेत होतो."
+    client.post(f"/api/v1/complaints/{cid}/segments", headers=h, json={"text": long_mr, "language": "mr"})
+    before = client.get(f"/api/v1/complaints/{cid}", headers=h).json()
+    assert before["segments"][0]["text"] == "What happened?"                  # kept as spoken until settled
+    client.post(f"/api/v1/complaints/{cid}/draft/generate", headers=h)
+    after = client.get(f"/api/v1/complaints/{cid}", headers=h).json()
+    assert after["narration_language"] == "mr" and after["language_auto"] is False
+    assert after["segments"][0]["text"].startswith("[MOCK MR TRANSLATION]")   # the officer's English converted
+    assert after["segments"][1]["text"] == long_mr                            # Marathi kept as spoken
+    assert after["complainant"]["name"] == "सुनील"
+
+
+def test_officer_choosing_language_ends_auto_mode(client):
+    h = login(client, "off")
+    cid = client.post("/api/v1/complaints", json={"narration_language": "auto"}, headers=h).json()["id"]
+    client.post(f"/api/v1/complaints/{cid}/segments", headers=h, json={"text": "मेरा फोन खो गया", "language": "hi"})
+    r = client.patch(f"/api/v1/complaints/{cid}/language", json={"narration_language": "gu"}, headers=h).json()
+    assert r["narration_language"] == "gu" and r["language_auto"] is False
+    assert r["segments"][0]["text"].startswith("[MOCK GU TRANSLATION]")
+
+
+
+def test_detected_language_shown_for_confirmation(client, monkeypatch):
+    from app.api.v1 import transcription as tr
+    from app.services.speech import sarvam_lid
+    from app.services.speech.stt_base import TranscriptionResult
+    calls = []
+
+    class STT:
+        name = "groq"
+        def transcribe(self, wav, language, prompt=None, detect=False):
+            calls.append((language, detect))
+            return TranscriptionResult("माझा मोबाईल चोरीला गेला", None, 900, "groq", "whisper", language)
+
+    monkeypatch.setattr(tr, "get_stt_provider", lambda: STT())
+    monkeypatch.setattr(sarvam_lid, "detect_or_none", lambda wav, s: sarvam_lid.LanguageGuess("mr", 0.92, "x"))
+    h = login(client, "off")
+    cid = client.post("/api/v1/complaints", json={}, headers=h).json()["id"]
+    r = client.post(f"/api/v1/complaints/{cid}/segments/audio", headers=h, data={"language": "auto"},
+                    files={"file": ("a.wav", _tone_wav(), "audio/wav")})
+    assert r.status_code == 201, r.text
+    assert r.json()["detected_language"] == "mr" and calls[-1] == ("mr", False)   # Whisper told it is Marathi
+    d = client.get(f"/api/v1/complaints/{cid}", headers=h).json()
+    assert d["language_auto"] is True and d["detected_language"] == "mr"
+    ok = client.patch(f"/api/v1/complaints/{cid}/language", json={"narration_language": "mr"}, headers=h).json()
+    assert ok["language_auto"] is False and ok["narration_language"] == "mr" and ok["detected_language"] is None

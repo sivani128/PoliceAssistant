@@ -86,13 +86,14 @@ def add_typed_segment(cid: uuid.UUID, body: SegmentIn, request: Request, user: U
     c = svc.get_for_user(db, user, cid, lock=True)
     svc.require_owner(user, c)
     lang = body.language or c.narration_language
+    svc.vote_language(c, lang, body.text)
     text, flags = svc.convert_to_narration_language(c, body.text, lang, get_llm_provider())
     seg = svc.add_segment(db, c, text, source="typed", speaker=body.speaker, spoken_language=lang,
                           spoken_text=body.text, flags=flags)
     audit.record(db, user, "segment.add_typed", "complaint", c.id,
                  {"seq": seg["seq"], "speaker": body.speaker, "converted": lang != c.narration_language},
                  client_ip(request))
-    return seg
+    return {**seg, "detected_language": c.detected_language} if c.language_auto else seg
 
 
 @router.patch("/{cid}/segments/{sid}", response_model=Segment)
@@ -130,6 +131,9 @@ def remove_segment(cid: uuid.UUID, sid: uuid.UUID, request: Request, user: User 
 def generate(cid: uuid.UUID, request: Request, user: User = Depends(content_user), db: Session = Depends(get_db)):
     c = svc.get_for_user(db, user, cid, lock=True)
     svc.require_owner(user, c)
+    settled = svc.settle_language(db, c, get_llm_provider())    # no language screen: pick the language spoken most
+    if settled:
+        audit.record(db, user, "complaint.language_detected", "complaint", c.id, settled, client_ip(request))
     v, content = svc.generate_draft(db, c, user, get_llm_provider())
     blocking = sum(1 for b in content["blocks"] for f in b["flags"] if f["severity"] == "blocking")
     audit.record(db, user, "draft.ai_generate", "complaint", c.id,

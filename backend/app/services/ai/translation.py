@@ -11,7 +11,7 @@ from app.services.lexicon import SUPPORTED_NARRATION_LANGUAGES
 
 def translate(provider: LLMProvider, source_text: str, source_lang: str, target_lang: str) -> tuple[str, list[dict], dict]:
     names = SUPPORTED_NARRATION_LANGUAGES
-    system = TRANSLATE_SYSTEM.format(source_name=names.get(source_lang, source_lang),
+    system = TRANSLATE_SYSTEM.format(source_name=names.get(source_lang, "the language(s) spoken"),
                                      target_name=names.get(target_lang, target_lang))
     user = json.dumps({"source_language": source_lang, "target_language": target_lang, "text": source_text},
                       ensure_ascii=False)

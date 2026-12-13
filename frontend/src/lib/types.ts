@@ -71,6 +71,7 @@ export interface Segment {
   id: string; seq: number; language: string; source: "speech" | "typed"; speaker: Speaker;
   spoken_language: string | null; flags: Flag[]; text: string; original_text: string;
   confidence: number | null; duration_ms: number | null; edited_by_officer: boolean; created_at: string;
+  detected_language?: string | null;
 }
 export interface Complainant {
   name: string; relation: "" | "S/o" | "D/o" | "W/o" | "C/o"; relative_name: string; age: string;
@@ -80,6 +81,8 @@ export interface Complainant {
 }
 export interface ComplaintSummary {
   id: string; reference_no: string; status: ComplaintStatus; narration_language: string;
+  language_auto?: boolean;                 // true until the statement language is detected from the conversation
+  detected_language?: string | null;       // auto mode: language identified so far, for the officer to confirm
   incident_category: string | null; created_at: string; updated_at: string; finalized_at: string | null;
   outcome: ComplaintOutcome | null; deleted_at: string | null;
 }

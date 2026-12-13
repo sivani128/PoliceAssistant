@@ -33,21 +33,12 @@ async def main():
         await pg.wait_for_url("**/complaints", timeout=20000)
         ok(True, "officer signs in with the demo login")
 
-        # new complaint: Create stays disabled until a statement language is chosen
+        # new complaint: no language screen; the first page is the complainant's details
         await pg.get_by_role("link", name="New complaint").click()
         await pg.wait_for_url("**/complaints/new")
-        create = pg.get_by_role("button", name="Create and start recording")
-        ok(await create.is_disabled(), "Create is disabled until a statement language is chosen")
-        await pg.select_option("#clang", "hi")
-        await pg.check("input[type=checkbox]")
-        ok(await pg.input_value("#lang") == "hi", "'Same as complainant' fills the statement language")
-        await pg.select_option("#lang", "en")
-        ok(not await pg.is_checked("input[type=checkbox]"), "changing the statement language unticks 'Same as complainant'")
-        await pg.select_option("#lang", "hi")
-        await pg.select_option("#cat", "missing_person")
-        await create.click()
-        await pg.wait_for_url("**/record", timeout=20000)
-        ok(True, "complaint is created and the record page opens")
+        await pg.wait_for_selector("#cn", timeout=20000)
+        ok(await pg.locator("#lang, #clang").count() == 0, "no language to choose on the first page")
+        ok(await pg.get_by_role("button", name="Start recording").count() == 1, "first page shows the complainant's details and Start recording")
 
         # complainant details validation (inline message, nothing lost)
         await pg.fill("#ca", "abc")
@@ -63,6 +54,9 @@ async def main():
         ok(await pg.locator("#vr").count() == 1, "'Someone else' shows the person's name, relation and age")
         await pg.select_option("#vr", "son")
         await pg.wait_for_timeout(800)
+        await pg.get_by_role("button", name="Start recording").click()
+        await pg.wait_for_url("**/record", timeout=20000)
+        ok(await pg.locator("#cn").count() == 0, "the record page no longer repeats the details form")
 
         # type what was said (offline AI: no microphone)
         typed = ["मेरा नाम रमेश कुमार है, मेरे पिता का नाम सुरेश कुमार है। मेरा फोन नंबर 9876543210 है।",
@@ -73,6 +67,8 @@ async def main():
             await pg.get_by_role("button", name="Add", exact=True).click()
             await pg.wait_for_timeout(1200)
         ok(await pg.get_by_text("सोनू 2 दिन पहले").count() > 0, "typed turns appear in the conversation")
+        ok(await pg.locator("[data-testid=language-detected] b").inner_text() == "Hindi",
+           "the detected language is shown at the top for the officer to confirm")
         await pg.wait_for_selector("[data-slot=when][data-filled=yes]", timeout=45000)
         ok(await pg.locator("[data-slot=when][data-filled=yes]").count() == 1, "story board fills 'When' from the conversation")
         ok(await pg.locator("[data-slot=when] >> text=/\\d{2}-\\d{2}-\\d{4}/").count() == 1, "story board shows the calculated date")
@@ -87,8 +83,9 @@ async def main():
         ok("2 दिन पहले (" in body, "the date is calculated and written next to '2 दिन पहले'")
         ok(await pg.get_by_text("DATE CALCULATED").count() > 0 or "DATE_CALCULATED" in body or "calculated by the app" in body,
            "the calculated date is flagged for the officer")
-        ok(await pg.get_by_text("Missing crucial information").count() > 0, "missing information panel is shown")
-        ok(await pg.get_by_text("Ask:").count() > 0, "missing details come with a question to ask")
+        ok(await pg.get_by_text("Missing crucial information").count() == 0, "no separate missing-information box")
+        ok(await pg.locator("[data-slot=witnesses][data-filled=no]").count() == 1, "an unsaid detail shows as a red tile")
+        ok(await pg.get_by_text("· गवाह").count() == 1, "tile names also appear in the statement language (Witnesses · गवाह)")
         await pg.screenshot(path=f"{SHOTS}-2-review.png", full_page=True)
         await pg.wait_for_selector("[data-testid=english-check] p[lang=en]", timeout=20000)
         ok(await pg.locator("[data-testid=english-check] p[lang=en]").count() >= 2, "every statement paragraph has an English check copy")
@@ -127,7 +124,7 @@ async def main():
 
         # resolve missing details
         for _ in range(12):
-            btn = pg.get_by_role("button", name="Not known / not applicable")
+            btn = pg.get_by_role("button", name="Skip", exact=True)
             if await btn.count() == 0:
                 break
             await btn.first.click()
