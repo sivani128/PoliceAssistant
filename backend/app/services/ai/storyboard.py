@@ -28,7 +28,8 @@ For each of these six slots, fill it ONLY if the COMPLAINANT (or the person with
 - how: how it happened (the sequence or method)
 - witnesses: anyone who saw it
 For a filled slot give "value": a very short note (at most 8 words; "who" up to 15) in {language_name}, and "quote": the exact words
-copied from one turn that support it. If a slot was not said, leave value and quote empty. Never guess.
+copied from one turn that support it - copied character for character in the turn's OWN language and script, never
+translated, even when that turn is in another language than {language_name}. If a slot was not said, leave value and quote empty. Never guess.
 Return JSON {{"slots": [{{"key": "...", "value": "...", "quote": "..."}}]}} with all six keys."""
 
 STORY_SCHEMA = {
@@ -78,7 +79,8 @@ def build(provider: LLMProvider, turns: list[dict], language: str) -> list[dict]
     for k in SLOTS:
         s = got.get(k) or {}
         value, quote = str(s.get("value") or "").strip()[:120], str(s.get("quote") or "").strip()[:300]
-        src = next((t for t in turns if quote and quote_in(quote, t["text"])), None)
+        src = next((t for t in turns if quote and quote_in(quote, t["text"])), None) or \
+            next((t for t in turns if quote and len(quote) >= 6 and quote_in(quote, t["text"], threshold=0.65)), None)
         if not value or not src:                       # not said, or words not found in the conversation
             out.append({"key": k, "value": "", "quote": "", "segment_id": None})
             continue

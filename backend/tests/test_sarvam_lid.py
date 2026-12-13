@@ -145,3 +145,17 @@ def test_backup_tries_when_main_returns_no_words():
     r = chain.transcribe(b"x" * 64000, "hi")                  # 2 seconds of audio, nothing from the main service
     assert r.text == "मेरी बाइक चोरी हो गई" and "fallback" in r.provider
     assert chain.transcribe(b"x" * 1000, "hi").text == ""     # a click: no second call needed
+
+
+def test_story_tile_kept_when_quote_is_close_but_not_exact():
+    from app.services.ai import storyboard
+    from app.services.ai.llm_base import LLMResult
+
+    class P:
+        def complete_json(self, **k):
+            return LLMResult(data={"slots": [{"key": "where", "value": "घर के बाहर", "quote": "माझी बाईक घराबाहेरून चोरीला"}]},
+                             provider="p", model="m", latency_ms=1)
+    turns = [{"id": "s1", "speaker": "conversation", "text": "काल रात्री माझी बाईक घराबाहेरून चोरीला गेली."}]
+    slots = {s["key"]: s for s in storyboard.build(P(), turns, "hi")}
+    assert slots["where"]["value"] == "घर के बाहर" and slots["where"]["segment_id"] == "s1"
+    assert slots["when"]["value"] == ""

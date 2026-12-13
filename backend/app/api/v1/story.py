@@ -22,7 +22,11 @@ router = APIRouter(prefix="/complaints/{cid}", tags=["story"])
 def story_board(cid: uuid.UUID, user: User = Depends(content_user), db: Session = Depends(get_db)):
     """Who / What / When / Where / How / Witnesses from the conversation so far (nothing is saved)."""
     c = svc.get_for_user(db, user, cid)
-    return {"slots": storyboard.build(get_llm_provider(light=True), svc.turns(db, c), c.narration_language)}
+    t = svc.turns(db, c)
+    try:
+        return {"slots": storyboard.build(get_llm_provider(light=True), t, c.narration_language)}
+    except Exception:  # noqa: BLE001 - small model busy (rate limit): the larger model
+        return {"slots": storyboard.build(get_llm_provider(), t, c.narration_language)}
 
 
 class WhoIn(BaseModel):

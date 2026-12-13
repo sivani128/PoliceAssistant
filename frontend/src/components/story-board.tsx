@@ -76,6 +76,7 @@ export function StoryBoard({ complaintId, segments, language, columns = 3, onHov
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const fails = useRef(0);
   const again = useRef(false);
   const key = segments.map((s) => `${s.id}:${s.text.length}`).join("|");
 
@@ -86,7 +87,10 @@ export function StoryBoard({ complaintId, segments, language, columns = 3, onHov
     try {
       const r = await api.post<{ slots: Slot[] }>(`/complaints/${complaintId}/storyboard`, {});
       setSlots(r.slots);
-    } catch { /* keep the last board; it refreshes with the next words */ }
+      fails.current = 0;
+    } catch {                                    // keep the last board and try again shortly (up to 3 times)
+      if (fails.current++ < 3) setTimeout(() => { lastRun.current = Date.now(); void refresh(); }, 8000);
+    }
     finally {
       inFlight.current = false;
       setBusy(false);
