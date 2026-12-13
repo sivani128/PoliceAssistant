@@ -11,7 +11,7 @@ import { WhatsAppDialog } from "@/components/whatsapp-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -142,7 +142,6 @@ export default function FinalizePage() {
         <Card>
           <CardHeader>
             <CardTitle>Complaint text</CardTitle>
-            <CardDescription>Finalized {fmtDateTime(c.finalized_at)} · SHA-256 <span className="font-mono">{c.final_text_sha256?.slice(0, 16)}…</span></CardDescription>
           </CardHeader>
           <CardContent>
             <Tabs defaultValue="orig">
@@ -169,7 +168,7 @@ export default function FinalizePage() {
         </Card>
         <div className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>Export</CardTitle><CardDescription>Includes the original and verified translations only.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Export</CardTitle></CardHeader>
             <CardContent className="grid gap-2">
               <Button variant="outline" onClick={() => dl("pdf", "pdf")}><FileDown /> PDF</Button>
               <Button variant="outline" onClick={() => dl("docx", "docx")}><FileText /> Word (DOCX)</Button>

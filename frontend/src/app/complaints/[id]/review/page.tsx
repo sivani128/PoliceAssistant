@@ -18,7 +18,7 @@ import { TranscriptPanel } from "@/components/transcript-panel";
 import { VersionHistory } from "@/components/version-history";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api";
 import { langName } from "@/lib/languages";
 import type { Block, ConsistencyAlert, Draft, MissingField, OtherSpeaker, Segment } from "@/lib/types";
@@ -199,9 +199,6 @@ export default function StatementPage() {
                 <Card className="border-primary/40">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2"><FilePlus2 className="h-5 w-5 text-primary" /> Add more details</CardTitle>
-                    <CardDescription>
-                      Ask more questions and record the answers, in any language. Review what was heard, then submit to add it to the statement. Repeat as often as needed.
-                    </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <Recorder complaintId={id} language={c.narration_language} onSegment={upsert} onStopped={onStopped}
@@ -266,7 +263,7 @@ export default function StatementPage() {
                 <Card>
                   <button type="button" className="flex w-full items-center gap-2 p-4 text-left font-semibold" onClick={() => setShowConversation((v) => !v)}>
                     {showConversation ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                    Full conversation ({segments.length}) <span className="text-xs font-normal text-muted-foreground">— source of every sentence; hover a paragraph to see where it came from</span>
+                    Full conversation ({segments.length})
                   </button>
                   {showConversation && (
                     <CardContent>

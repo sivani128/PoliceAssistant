@@ -2,7 +2,7 @@
 
 import { UserRound, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Person } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -24,7 +24,6 @@ export function PeoplePanel({ people, language, onHover }: {
     <Card>
       <CardHeader className="pb-1">
         <CardTitle className="flex items-center gap-2"><Users className="h-4 w-4" /> People involved <Badge variant="secondary">{people.length}</Badge></CardTitle>
-        <CardDescription>As the complainant described them. A relation is shown only when the words make it clear.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-1.5">
         {people.map((p, i) => (

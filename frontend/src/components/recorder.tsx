@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Pause, Play, Square } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { apiUrl, getToken, wsUrl } from "@/lib/api";
 import { LANGUAGES, langName } from "@/lib/languages";
@@ -192,9 +192,6 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     <Card>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          {description ?? <>Press Start and let the conversation happen naturally. Speech in any language is converted to {langName(language)}. Audio is not stored.</>}
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -220,7 +217,6 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
               <option value="">Not sure — detect</option>
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
             </Select>
-            <span>Each utterance is still detected automatically; this is used when detection is unsure.</span>
           </div>
         )}
         {active && (

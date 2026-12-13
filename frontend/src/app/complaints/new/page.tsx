@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, api } from "@/lib/api";
@@ -72,8 +72,6 @@ export default function NewComplaintPage() {
         <div className="h-1 bg-brand" />
         <CardHeader className="pb-3">
           <CardTitle className="text-2xl font-bold">New complaint</CardTitle>
-          <CardDescription>Choose the complainant’s language and the language the statement should be written in.
-            Speech in any other language is converted into the statement language. You can change it later, before finalizing.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="space-y-1.5 rounded-xl border bg-muted/30 p-4">

@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Languages, Mic, ShieldCheck, ShieldHalf } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, api, setSession } from "@/lib/api";
@@ -41,7 +41,6 @@ function LoginForm() {
     <Card className="w-full max-w-md shadow-lift">
       <CardHeader className="pb-3">
         <CardTitle className="text-2xl font-bold">Sign in</CardTitle>
-        <CardDescription>Authorised police personnel only</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="space-y-4">

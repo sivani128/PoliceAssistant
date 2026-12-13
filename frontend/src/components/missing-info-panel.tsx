@@ -4,7 +4,7 @@ import { CalendarDays, CheckCircle2, CircleAlert, CircleDashed, HelpCircle, Mess
 import { SpeakButton } from "@/components/voice-pick";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DraftContent, MissingField } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -86,7 +86,6 @@ export function MissingInfoPanel({
             <CircleAlert className="h-4 w-4" /> Missing crucial information
             {missingOpen.length > 0 && <Badge variant="destructive">{missingOpen.length}</Badge>}
           </CardTitle>
-          <CardDescription>Never guessed. Ask the complainant, then use “Add more details”. Most important first.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           {content.missing_fields.length === 0 && <p className="text-sm text-muted-foreground">Nothing missing.</p>}
@@ -108,7 +107,6 @@ export function MissingInfoPanel({
             <ShieldCheck className="h-4 w-4" /> Crucial information identified
             {identified.length > 0 && <Badge variant="success">{identified.length}</Badge>}
           </CardTitle>
-          <CardDescription>In the complainant’s own words, checked against what was said.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-1.5">
           {identified.length === 0 && <p className="text-sm text-muted-foreground">None identified yet.</p>}

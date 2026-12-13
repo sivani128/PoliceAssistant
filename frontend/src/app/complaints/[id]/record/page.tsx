@@ -10,7 +10,7 @@ import { Recorder } from "@/components/recorder";
 import { TranscriptPanel } from "@/components/transcript-panel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api";
 import { langName } from "@/lib/languages";
 import type { Draft, Segment } from "@/lib/types";
@@ -84,7 +84,6 @@ export default function RecordPage() {
             <Card>
               <CardHeader>
                 <CardTitle>What was heard</CardTitle>
-                <CardDescription>Shown in {langName(c.narration_language)}. You can correct mistakes here or later.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <TranscriptPanel complaintId={id} segments={segments} onChange={setSegments} language={c.narration_language} />

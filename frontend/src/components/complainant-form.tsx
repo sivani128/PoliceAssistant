@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { Check, Sparkles, User, Users } from "lucide-react";
 import { DictateButton } from "@/components/dictate-button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, api } from "@/lib/api";
@@ -93,11 +93,10 @@ export function ComplainantForm({ complaintId, initial, disabled, compact }: {
           Complainant details
           {pendingCount > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">{pendingCount} filled from conversation — please check</span>}
         </CardTitle>
-        <CardDescription>
-          Filled automatically from the conversation, where possible. Type, or press Speak next to a field. Stored encrypted.
-          {saved === "saving" && " · Saving…"}{saved === "saved" && " · Saved"}
+        <div className="text-xs text-muted-foreground">
+          {saved === "saving" && "Saving…"}{saved === "saved" && "Saved"}
           {pendingCount > 1 && <button type="button" className="ml-2 underline" onClick={confirmAll} disabled={disabled}>All correct</button>}
-        </CardDescription>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         {saved === "error" && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Not saved — {saveError}</p>}
@@ -105,14 +104,14 @@ export function ComplainantForm({ complaintId, initial, disabled, compact }: {
           <div className="space-y-1 sm:col-span-3">{label("name", "Complainant’s name *", "cn")}<Input id="cn" {...field("name")} />{speak("name")}</div>
           <div className="space-y-1 sm:col-span-1">{label("age", "Age", "ca")}<Input id="ca" inputMode="numeric" maxLength={3} placeholder="years" {...field("age")} /></div>
           <div className="space-y-1 sm:col-span-2">{label("gender", "Gender", "cg")}<Input id="cg" {...field("gender")} /></div>
-          <div className="space-y-1 sm:col-span-2">{label("relation", "Son / daughter / wife of", "cr")}
+          <div className="space-y-1 sm:col-span-3">{label("relation", "Son / daughter / wife of", "cr")}
             <Select id="cr" {...field("relation")}>
               <option value="">—</option>
               <option value="S/o">S/o — son of</option><option value="D/o">D/o — daughter of</option>
               <option value="W/o">W/o — wife of</option><option value="C/o">C/o — care of</option>
             </Select>
           </div>
-          <div className="space-y-1 sm:col-span-4">{label("relative_name", "Name of father / husband / guardian", "crn")}<Input id="crn" {...field("relative_name")} />{speak("relative_name")}</div>
+          <div className="space-y-1 sm:col-span-3">{label("relative_name", "Name of father / husband / guardian", "crn")}<Input id="crn" {...field("relative_name")} />{speak("relative_name")}</div>
           <div className="space-y-1 sm:col-span-2">{label("phone", "Phone (WhatsApp)", "cp")}<Input id="cp" inputMode="tel" placeholder="10-digit mobile" {...field("phone")} /></div>
           <div className="space-y-1 sm:col-span-4">{label("address", "Address", "cad")}<Input id="cad" {...field("address")} />{speak("address")}</div>
         </div>
@@ -144,7 +143,6 @@ export function ComplainantForm({ complaintId, initial, disabled, compact }: {
               <div className="space-y-1 sm:col-span-1">{label("victim_age", "Their age", "va")}<Input id="va" inputMode="numeric" maxLength={3} {...field("victim_age")} /></div>
             </div>
           )}
-          {!c.filing_for && <p className="mt-2 text-xs text-muted-foreground">Filled automatically when the conversation makes it clear, e.g. “my son is missing”.</p>}
         </fieldset>
       </CardContent>
     </Card>

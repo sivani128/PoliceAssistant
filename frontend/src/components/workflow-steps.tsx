@@ -41,7 +41,6 @@ export function WorkflowSteps({ id, status, current }: { id: string; status: Com
               </span>
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-sm font-semibold">{s.label}</span>
-                <span className={cn("block truncate text-[11px]", active ? "text-primary-foreground/75" : "text-muted-foreground")}>{s.hint}</span>
               </span>
             </div>
           );

@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeftRight, CheckCircle2, Loader2, MessageSquareText
 import { SpeakButton } from "@/components/voice-pick";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ConsistencyAlert, Segment } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,6 @@ export function ConsistencyPanel({
           <ArrowLeftRight className="h-4 w-4" /> Differing statements {open.length > 0 && <Badge variant="destructive">{open.length}</Badge>}
           {checking && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
         </CardTitle>
-        <CardDescription>Ask the complainant to clarify — do not assume either version is right.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {alerts.length === 0 && !checking && (

@@ -1,6 +1,6 @@
 "use client";
 import { MessageCircleQuestion } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DraftContent } from "@/lib/types";
 
 /** Details heard only in a question, or unclear — kept OUT of the statement until the complainant confirms. */
@@ -13,7 +13,6 @@ export function ConfirmPanel({ content, language, onHover }: {
     <Card className="border-amber-400">
       <CardHeader className="pb-1">
         <CardTitle className="flex items-center gap-2 text-amber-700"><MessageCircleQuestion className="h-4 w-4" /> Confirm with the complainant</CardTitle>
-        <CardDescription>Heard only in a question or unclear, so not written in the statement. Ask the complainant, then use “Add more details”.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-1.5">
         {items.map((n, i) => (

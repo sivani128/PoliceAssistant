@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import math
 
+from app.services.speech import hallucination
+
 from app.services.speech.stt_base import TranscriptionResult
 
 WHISPER_LANGS = {"hi", "bn", "mr", "ta", "te", "kn", "ml", "pa", "gu", "en", "ur", "as"}
@@ -72,6 +74,8 @@ class WhisperProvider:
                 conf = round(math.exp(sum(lp) / len(lp)), 3)
         duration = getattr(r, "duration", None)
         spoken = to_code(getattr(r, "language", None)) if detect else language
-        return TranscriptionResult(text=(r.text or "").strip(), confidence=conf,
+        # a cough or a noise must not become "धन्यवाद" / "Thank you" (see hallucination.py)
+        text, _ = hallucination.clean(r.text or "", segs)
+        return TranscriptionResult(text=text, confidence=conf,
                                    duration_ms=int(float(duration) * 1000) if duration else 0,
                                    provider=self.name, model=self.model, language=spoken or language)

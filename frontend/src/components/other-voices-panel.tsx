@@ -3,7 +3,7 @@
 import { AudioLines, CheckCircle2, MessagesSquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { OtherSpeaker, UnclearPart } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +31,6 @@ export function OtherVoicesPanel({ speakers, unclear, language, disabled, onStat
       <CardHeader className="pb-1">
         <CardTitle className="flex items-center gap-2"><MessagesSquare className="h-4 w-4" /> Other voices
           {open > 0 && <Badge variant="warning">{open} to confirm</Badge>}</CardTitle>
-        <CardDescription>Said by someone other than the complainant, or hard to hear. Not written in the statement.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-1.5">
         {speakers.map((s) => (

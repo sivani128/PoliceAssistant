@@ -38,7 +38,6 @@ export default function ComplaintsPage() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Complaints</h1>
-          <p className="text-sm text-muted-foreground">Record a conversation, check the statement, read it back and print it for signature.</p>
         </div>
         <div className="flex gap-2">
           <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-44" aria-label="Filter by status">
