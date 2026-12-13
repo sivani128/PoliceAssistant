@@ -379,3 +379,18 @@ def test_registration_place_and_time_fixed_and_category_settable(client):
     assert r.status_code == 422                     # place and time cannot be changed
     r = client.patch(f"/api/v1/complaints/{cid}/registration", json={"incident_category": "nonsense"}, headers=officer_headers)
     assert r.status_code == 422
+
+
+def test_type_of_matter_suggested_when_statement_prepared(client):
+    h = login(client, "off")
+    cid = client.post("/api/v1/complaints", json={"narration_language": "hi"}, headers=h).json()["id"]
+    client.post(f"/api/v1/complaints/{cid}/segments", headers=h,
+                json={"speaker": "complainant", "text": "कल रात मेरी बाइक घर के बाहर से चोरी हो गई।"})
+    client.post(f"/api/v1/complaints/{cid}/draft/generate", headers=h)
+    assert client.get(f"/api/v1/complaints/{cid}", headers=h).json()["incident_category"] == "vehicle_theft"
+    # the officer's choice is never replaced
+    cid2 = client.post("/api/v1/complaints", json={"narration_language": "hi", "incident_category": "hurt"}, headers=h).json()["id"]
+    client.post(f"/api/v1/complaints/{cid2}/segments", headers=h,
+                json={"speaker": "complainant", "text": "मेरी बाइक चोरी हो गई।"})
+    client.post(f"/api/v1/complaints/{cid2}/draft/generate", headers=h)
+    assert client.get(f"/api/v1/complaints/{cid2}", headers=h).json()["incident_category"] == "hurt"

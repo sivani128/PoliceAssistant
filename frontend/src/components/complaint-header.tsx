@@ -4,8 +4,9 @@ import { Loader2 } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { Select } from "@/components/ui/input";
 import { WorkflowSteps } from "@/components/workflow-steps";
+import { CategorySelect, RegistrationInfo } from "@/components/registration-info";
 import { ApiError, api } from "@/lib/api";
-import { LANGUAGES, langName, langNative } from "@/lib/languages";
+import { INCIDENT_CATEGORIES, LANGUAGES, langName, langNative } from "@/lib/languages";
 import type { ComplaintDetail } from "@/lib/types";
 
 const EDITABLE = ["recording", "review", "read_back"];
@@ -59,6 +60,13 @@ export function ComplaintHeader({ c, step, actions, onLanguageChanged }: {
           )}
         </div>
         <div className="flex flex-wrap gap-2">{actions}</div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-2.5">
+        {EDITABLE.includes(c.status)
+          ? <CategorySelect key={c.incident_category ?? ""} complaintId={c.id} value={c.incident_category} />
+          : <span className="text-sm"><span className="text-muted-foreground">Type of matter:</span>{" "}
+              {INCIDENT_CATEGORIES.find((x) => x.value === (c.incident_category ?? ""))?.label ?? "Not selected"}</span>}
+        <RegistrationInfo c={c} />
       </div>
       <WorkflowSteps id={c.id} status={c.status} current={step} />
     </div>

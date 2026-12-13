@@ -420,11 +420,31 @@ def _save_version(db: Session, c: Complaint, content: dict, source: DraftSource,
     return v
 
 
+def suggest_category(c: Complaint, t: list[dict]) -> None:
+    """No type of matter chosen yet: pick one from what the complainant said (small model; keywords if the AI is
+    busy). Only a reference label for the officer, shown on every page and changeable there; never a legal decision."""
+    if c.incident_category:
+        return
+    from app.services import intake
+    said = " ".join(x.get("text", "") for x in t if x.get("speaker") != "officer")[:4000]
+    if not said.strip():
+        return
+    cat = None
+    try:
+        from app.services.ai.llm_base import get_llm_provider
+        guess, clear, _ = intake.ai_category(get_llm_provider(light=True), said)
+        cat = guess if clear else None
+    except Exception:
+        cat = None
+    c.incident_category = cat or intake.keyword_category(said)
+
+
 def generate_draft(db: Session, c: Complaint, user: User, provider: LLMProvider) -> tuple[DraftVersion, dict]:
     require_editable(c)
     t = turns(db, c)
     if not t:
         raise Conflict("Record or type the narration before generating a draft")
+    suggest_category(c, t)
     try:
         content, info = drafting.generate_draft(provider, c.narration_language, t, c.incident_category)
     except drafting.DraftError as e:
