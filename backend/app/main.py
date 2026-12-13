@@ -77,4 +77,4 @@ def ready():
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
     st = settings.provider_status()
-    return {"status": "ready", "llm": st["llm"], "stt": st["stt"], "language_id": st["language_id"], "stt_last_resort": st["stt_last_resort"]}
+    return {"status": "ready", "llm": st["llm"], "stt": st["stt"], "stt_fallback": st.get("stt_fallback"), "language_id": st["language_id"], "stt_last_resort": st["stt_last_resort"]}
