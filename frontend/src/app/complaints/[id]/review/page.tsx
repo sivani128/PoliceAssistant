@@ -10,6 +10,8 @@ import { ComplaintHeader } from "@/components/complaint-header";
 import { ConfirmPanel } from "@/components/confirm-panel";
 import { ConsistencyPanel } from "@/components/consistency-panel";
 import { DraftEditor } from "@/components/draft-editor";
+import { EnglishConversation } from "@/components/english-conversation";
+import { StoryBoard } from "@/components/story-board";
 import { MissingInfoPanel } from "@/components/missing-info-panel";
 import { OtherVoicesPanel } from "@/components/other-voices-panel";
 import { PeoplePanel } from "@/components/people-panel";
@@ -42,6 +44,7 @@ export default function StatementPage() {
   const [converting, setConverting] = useState(false);
   const [showHeard, setShowHeard] = useState(false);
   const [showConversation, setShowConversation] = useState(false);
+  const [conversationTab, setConversationTab] = useState<"original" | "english">("original");
   const [showDetails, setShowDetails] = useState<boolean | null>(null);
   const [problem, setProblem] = useState<{ msg: string; list: string[] } | null>(null);
 
@@ -266,15 +269,32 @@ export default function StatementPage() {
                     Full conversation ({segments.length})
                   </button>
                   {showConversation && (
-                    <CardContent>
-                      <TranscriptPanel complaintId={id} segments={segments.filter((s) => !heardForAddition.includes(s))} onChange={onConversationChange}
-                                       highlight={hover} alertIds={alertHover} uncited={uncited} language={c.narration_language} readOnly={false} />
+                    <CardContent className="space-y-3">
+                      {c.narration_language !== "en" && (
+                        <div className="inline-flex rounded-lg border bg-muted/40 p-1 text-sm" role="tablist">
+                          {(["original", "english"] as const).map((t) => (
+                            <button key={t} type="button" role="tab" aria-selected={conversationTab === t}
+                                    onClick={() => setConversationTab(t)}
+                                    className={`rounded-md px-3 py-1 font-medium ${conversationTab === t ? "bg-background shadow-sm" : "text-muted-foreground"}`}>
+                              {t === "original" ? `In ${langName(c.narration_language)}` : "In English"}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {conversationTab === "english" && c.narration_language !== "en" ? (
+                        <EnglishConversation complaintId={id} segments={segments.filter((s) => !heardForAddition.includes(s))} />
+                      ) : (
+                        <TranscriptPanel complaintId={id} segments={segments.filter((s) => !heardForAddition.includes(s))} onChange={onConversationChange}
+                                         highlight={hover} alertIds={alertHover} uncited={uncited} language={c.narration_language} readOnly={false} />
+                      )}
                     </CardContent>
                   )}
                 </Card>
               </div>
 
               <aside className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
+                <StoryBoard complaintId={id} segments={segments} language={c.narration_language} columns={2}
+                            onHover={(ids) => setHover(new Set(ids ?? []))} />
                 <ConfirmPanel content={draft.content} language={c.narration_language} onHover={(ids) => setHover(new Set(ids ?? []))} />
                 <MissingInfoPanel content={draft.content} readiness={draft.readiness} language={c.narration_language} disabled={saving}
                                   onMissingChange={(m) => save(draft.content.blocks, m)}

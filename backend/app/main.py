@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from app.api.v1 import auth, complaints, exports, intake, transcription, translations, voice
+from app.api.v1 import auth, complaints, conversation, exports, intake, story, transcription, translations, voice
 from app.api.v1.audit_admin import admin_router, audit_router
 from app.core import crypto
 from app.core.config import get_settings
@@ -52,7 +52,8 @@ async def ai_unavailable(_: Request, exc: AIUnavailable):
 
 
 api_prefix = "/api/v1"
-for r in (auth.router, voice.router, intake.router, complaints.router, transcription.router, translations.router, exports.router,
+for r in (auth.router, voice.router, intake.router, complaints.router, transcription.router, translations.router, conversation.router,
+          story.router, exports.router,
           audit_router, admin_router):
     app.include_router(r, prefix=api_prefix)
 
@@ -76,4 +77,4 @@ def ready():
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
     st = settings.provider_status()
-    return {"status": "ready", "llm": st["llm"], "stt": st["stt"], "language_id": st["language_id"]}
+    return {"status": "ready", "llm": st["llm"], "stt": st["stt"], "language_id": st["language_id"], "stt_last_resort": st["stt_last_resort"]}

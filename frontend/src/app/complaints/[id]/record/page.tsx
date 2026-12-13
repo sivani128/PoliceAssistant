@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { ComplainantForm } from "@/components/complainant-form";
 import { ComplaintHeader } from "@/components/complaint-header";
 import { Recorder } from "@/components/recorder";
+import { StoryBoard } from "@/components/story-board";
 import { TranscriptPanel } from "@/components/transcript-panel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,8 @@ export default function RecordPage() {
                         description={`Press Start and talk with the complainant as you normally would. When you press Stop, the statement is prepared automatically in ${langName(c.narration_language)}. Audio is not stored.`} />
               <ComplainantForm key={JSON.stringify(c.complainant)} complaintId={id} initial={c.complainant} />
             </div>
+            <div className="space-y-4">
+            <StoryBoard complaintId={id} segments={segments} language={c.narration_language} />
             <Card>
               <CardHeader>
                 <CardTitle>What was heard</CardTitle>
@@ -93,6 +96,7 @@ export default function RecordPage() {
                 </Button>
               </CardContent>
             </Card>
+            </div>
           </div>
         </>
       )}

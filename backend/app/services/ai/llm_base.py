@@ -95,7 +95,9 @@ def _single_provider(s, which: str):
     raise ValueError(which)
 
 
-def get_llm_provider() -> LLMProvider:
+def get_llm_provider(light: bool = False) -> LLMProvider:
+    """light=True: small, frequent tasks (story board, who spoke) try the smaller Groq model first - cheaper, faster,
+    and on its own rate limit, so live features do not use up the drafting model's quota."""
     from app.core.config import get_settings
     s = get_settings()
     if s.provider_status()["llm"] == "mock":  # no provider chosen, or its key is not set
@@ -104,9 +106,9 @@ def get_llm_provider() -> LLMProvider:
     chain = [_single_provider(s, s.llm_provider)]
     if s.llm_provider == "groq":
         from app.services.ai.openai_provider import GroqProvider
-        for m in (x.strip() for x in s.groq_fallback_models.split(",")):
-            if m and m != s.groq_model:
-                chain.append(GroqProvider.from_settings(s, m))
+        small = [GroqProvider.from_settings(s, m) for m in (x.strip() for x in s.groq_fallback_models.split(","))
+                 if m and m != s.groq_model]
+        chain = (small + chain) if light else (chain + small)
     fb = s.llm_fallback_provider
     if fb != "none" and fb != s.llm_provider and s.has_stt_key(fb):
         chain.append(_single_provider(s, fb))

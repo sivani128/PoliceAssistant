@@ -19,6 +19,7 @@ from app.services.ai.llm_base import AIUnavailable, get_llm_provider
 from app.services.speech import sarvam_lid
 from app.services.speech.stt_base import get_stt_provider
 from app.services.speech.wav import InvalidAudio, inspect_wav, read_limited
+from app.services.speech import routing as route
 
 router = APIRouter(prefix="/intake", tags=["intake"])
 
@@ -45,7 +46,7 @@ def _run(user_id: uuid.UUID, wav: bytes, purpose: str, hint: str | None, ip: str
     if purpose == "matter" and hint in intake.SUPPORTED:
         # The language is already known: listen in it, with the words to expect, instead of guessing the language
         # from a few words (a single "चोरी" can otherwise come back as "Giori").
-        result = stt.transcribe(wav, hint, intake.MATTER_HINTS.get(hint), detect=False)
+        result = route.transcribe(stt, wav, hint, intake.MATTER_HINTS.get(hint), detect=False)
     else:
         result = stt.transcribe(wav, hint if hint in intake.SUPPORTED else "hi", None, detect=True)
     heard = (result.text or "").strip()

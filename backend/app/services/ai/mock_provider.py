@@ -80,6 +80,18 @@ class MockLLMProvider:
                         break
         elif task == "consistency":
             data = {"alerts": []}
+        elif task == "storyboard":
+            data = {"slots": _mock_story(payload["turns"])}
+        elif task == "who_spoke":
+            u = payload["utterance"]
+            if "?" in u or u.rstrip().endswith(("बताइए", "बताओ")):
+                data = {"who": "officer", "sure": True}
+            elif any(w in u for w in ("मेरा", "मेरी", "मैं", "मुझे", " I ", "I ", " my ")):
+                data = {"who": "complainant", "sure": True}
+            else:
+                data = {"who": "other", "sure": False}
+        elif task == "translate_turns":
+            data = {"turns": [{"id": t["id"], "translation": f"[MOCK EN] {t['text']}"} for t in payload["turns"]]}
         elif task == "matter":
             from app.services.intake import keyword_category
             cat = keyword_category(payload.get("complainant_said", ""))
@@ -87,3 +99,26 @@ class MockLLMProvider:
         else:
             data = {"translation": f"[MOCK {payload['target_language'].upper()} TRANSLATION] {payload['text']}"}
         return LLMResult(data=data, provider=self.name, model=self.model, latency_ms=0)
+
+
+def _mock_story(turns: list[dict]) -> list[dict]:
+    """Offline stand-in: fill a slot from simple keywords, quoting the turn it came from."""
+    import re
+    from app.services.ai import dates
+    from datetime import date
+    keys = {"who": r"(बेटा|बेटी|पति|पत्नी|भाई|बहन|son|daughter|brother|sister)",
+            "what": r"(चोरी|लापता|खो|stolen|lost|missing|मारा|fraud|ठगी)",
+            "where": r"(बाज़ार|बाजार|स्टेशन|घर|market|station|near|पास)",
+            "witnesses": r"(देखा|गवाह|saw|witness)"}
+    out = []
+    for k in ("who", "what", "when", "where", "how", "witnesses"):
+        hit = None
+        for t in turns:
+            sent = [x for x in re.split(r"(?<=[।.?!])\s+", t["text"]) if x.strip()]
+            for x in sent:
+                if (k == "when" and dates.parse_relative(x, date.today())) or (k in keys and re.search(keys[k], x, re.I)):
+                    hit = x.strip(); break
+            if hit:
+                break
+        out.append({"key": k, "value": (hit[:40] if hit else ""), "quote": hit or ""})
+    return out

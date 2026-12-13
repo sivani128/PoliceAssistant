@@ -71,3 +71,11 @@ def test_recorded_turn_language_is_refined():
     assert refine_detected("en", "kal raat meri gaadi chori ho gayi aur main ghar pe tha") == "hi"
     assert refine_detected("hi", "मेरी गाड़ी पंजाबी ढाबे के पास चोरी हुई") == "hi"   # a language name in a sentence
     assert refine_detected("ta", "நேற்று இரவு") == "ta"
+
+
+
+def test_odia_in_wrong_script_is_flagged():
+    from app.api.v1.transcription import _script_flags
+    assert _script_flags("or", "ನನ್ನ ಮೊಬೈಲ್ ಕಳುವಾಗಿದೆ")[0]["code"] == "WRONG_SCRIPT"     # Kannada letters for Odia speech
+    assert _script_flags("or", "ମୋ ମୋବାଇଲ ଚୋରି ହୋଇଗଲା") == []                       # Odia letters: fine
+    assert _script_flags("kn", "ನನ್ನ ಮೊಬೈಲ್ ಕಳುವಾಗಿದೆ") == []

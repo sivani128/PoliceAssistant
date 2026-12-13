@@ -126,6 +126,7 @@ class Settings(BaseSettings):
                 "stt": stt,
                 "stt_fallback": backup if backup and backup != stt else None,
                 "language_id": "sarvam" if self.sarvam_api_key else "whisper",
+                "stt_last_resort": "sarvam" if self.sarvam_api_key else None,
                 "llm_key_set": has_key(self.llm_provider), "stt_key_set": stt != "mock"}
 
 

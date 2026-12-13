@@ -59,9 +59,13 @@ def get_stt_provider() -> STTProvider:
     s = get_settings()
     st = s.provider_status()                   # "stt" is already the backup when the main service has no key
     if st["stt"] != "mock":
-        primary = _provider(s, st["stt"])
+        chain = _provider(s, st["stt"])
         if st["stt_fallback"]:
-            return FallbackSTTProvider(primary, _provider(s, st["stt_fallback"]))
-        return primary
+            chain = FallbackSTTProvider(chain, _provider(s, st["stt_fallback"]))
+        if getattr(s, "sarvam_api_key", None):
+            # last resort only: Sarvam is used for a recording just when every Groq speech model has failed
+            from app.services.speech.sarvam_provider import SarvamSTTProvider
+            chain = FallbackSTTProvider(chain, SarvamSTTProvider.from_settings(s))
+        return chain
     from app.services.speech.mock_provider import MockSTTProvider
     return MockSTTProvider()

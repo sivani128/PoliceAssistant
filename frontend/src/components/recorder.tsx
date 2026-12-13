@@ -6,12 +6,13 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
-import { apiUrl, getToken, wsUrl } from "@/lib/api";
+import { api, apiUrl, getToken, wsUrl } from "@/lib/api";
 import { LANGUAGES, langName } from "@/lib/languages";
 import type { Segment } from "@/lib/types";
 import { PauseDetector } from "@/lib/vad";
 import { encodeWav, resample } from "@/lib/wav";
 import { cn } from "@/lib/utils";
+import { VoiceLanes, type Utterance, type Who } from "@/components/voice-lanes";
 
 type State = "idle" | "connecting" | "recording" | "paused" | "stopping";
 
@@ -52,8 +53,26 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
   const stream = useRef<MediaStream | null>(null);
   const vad = useRef<PauseDetector | null>(null);
   const meter = useRef({ level: 0, speaking: false });
-  const onSegmentRef = useRef(onSegment);
-  onSegmentRef.current = onSegment;
+  // voice lanes: each utterance's words (the growth of its transcript entry) and who most likely said them
+  const [utterances, setUtterances] = useState<Utterance[]>([]);
+  const seenText = useRef(new Map<string, string>());
+  const recent = useRef<string[]>([]);
+  const onSegmentRef = useRef((s: Segment) => { onSegment(s); laneFor(s); });
+  onSegmentRef.current = (s: Segment) => { onSegment(s); laneFor(s); };
+
+  function laneFor(seg: Segment) {
+    const before = seenText.current.get(seg.id) ?? "";
+    seenText.current.set(seg.id, seg.text);
+    const text = (seg.text.startsWith(before) ? seg.text.slice(before.length) : seg.text).trim();
+    if (!text) return;
+    const id = `${seg.id}:${seg.text.length}`;
+    setUtterances((u) => [...u, { id, text, who: "pending", sure: false }]);
+    const context = recent.current.slice(-3);
+    recent.current.push(text);
+    api.post<{ who: Who; sure: boolean }>(`/complaints/${complaintId}/who-spoke`, { text, before: context })
+      .then((r) => setUtterances((u) => u.map((x) => (x.id === id ? { ...x, who: r.who, sure: r.sure } : x))))
+      .catch(() => setUtterances((u) => u.filter((x) => x.id !== id)));
+  }
   const onStoppedRef = useRef(onStopped);
   onStoppedRef.current = onStopped;
 
@@ -143,6 +162,8 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
 
   function start() {
     setError(null);
+    setUtterances([]);
+    recent.current = [];
     setState("connecting");
     const sock = new WebSocket(`${wsUrl()}/complaints/${complaintId}/transcribe`);
     sock.binaryType = "arraybuffer";
@@ -227,6 +248,7 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
             <span className="text-sm text-muted-foreground">{state === "paused" ? "Paused" : speaking ? "Listening…" : "Waiting for speech"}</span>
           </div>
         )}
+        {(active || utterances.length > 0) && <VoiceLanes utterances={utterances} speaking={state === "recording" && speaking} />}
         {pending > 0 && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Converting speech to text…

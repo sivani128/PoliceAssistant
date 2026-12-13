@@ -4,7 +4,8 @@ import json
 
 from app.services.ai import fact_guard as fg
 from app.services.ai.llm_base import LLMProvider
-from app.services.ai.prompts import TRANSLATE_PROMPT_VERSION, TRANSLATE_SCHEMA, TRANSLATE_SYSTEM
+from app.services.ai.prompts import (TRANSLATE_PROMPT_VERSION, TRANSLATE_SCHEMA, TRANSLATE_SYSTEM,
+                                    TRANSLATE_TURNS_PROMPT_VERSION, TRANSLATE_TURNS_SCHEMA, TRANSLATE_TURNS_SYSTEM)
 from app.services.lexicon import SUPPORTED_NARRATION_LANGUAGES
 
 
@@ -25,3 +26,37 @@ def translate(provider: LLMProvider, source_text: str, source_lang: str, target_
 
 def recheck_translation(source_text: str, text: str) -> list[dict]:
     return [f.to_dict() for f in fg.check_translation(source_text, text)]
+
+
+def turns_to_english(provider: LLMProvider, turns: list[dict], source_lang: str) -> tuple[list[dict], dict]:
+    """English reading copy of the conversation: [{id, text, flags}] in the same order. One AI call for all turns;
+    any turn missing from the answer is translated on its own. Numbers are checked like every translation."""
+    if source_lang == "en":
+        return [{"id": t["id"], "text": t["text"], "flags": []} for t in turns], {}
+    names = SUPPORTED_NARRATION_LANGUAGES
+    got: dict[str, str] = {}
+    info: dict = {"prompt_version": TRANSLATE_TURNS_PROMPT_VERSION}
+    if turns:
+        user = json.dumps({"source_language": source_lang, "target_language": "en",
+                           "turns": [{"id": t["id"], "speaker": t["speaker"], "text": t["text"]} for t in turns]},
+                          ensure_ascii=False)
+        try:
+            r = provider.complete_json(system=TRANSLATE_TURNS_SYSTEM.format(source_name=names.get(source_lang, source_lang)),
+                                       user=user, schema=TRANSLATE_TURNS_SCHEMA, schema_name="conversation_english",
+                                       task="translate_turns")
+            got = {str(x.get("id")): str(x.get("translation", "")).strip() for x in r.data.get("turns", [])}
+            info.update(provider=r.provider, model=r.model, latency_ms=r.latency_ms)
+        except Exception:  # noqa: BLE001 - fall back to one call per turn below
+            got = {}
+    out = []
+    for t in turns:
+        text = got.get(t["id"]) or ""
+        if not text and t["text"].strip():
+            try:
+                text = translate(provider, t["text"], source_lang, "en")[0]
+            except Exception:  # noqa: BLE001
+                text = ""
+        flags = recheck_translation(t["text"], text) if text else [
+            fg.Flag("NOT_CONVERTED", fg.WARNING, "Could not translate this turn into English.").to_dict()]
+        out.append({"id": t["id"], "text": text, "flags": flags})
+    return out, info

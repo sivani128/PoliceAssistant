@@ -73,6 +73,10 @@ async def main():
             await pg.get_by_role("button", name="Add", exact=True).click()
             await pg.wait_for_timeout(1200)
         ok(await pg.get_by_text("सोनू 2 दिन पहले").count() > 0, "typed turns appear in the conversation")
+        await pg.wait_for_selector("[data-slot=when][data-filled=yes]", timeout=45000)
+        ok(await pg.locator("[data-slot=when][data-filled=yes]").count() == 1, "story board fills 'When' from the conversation")
+        ok(await pg.locator("[data-slot=when] >> text=/\\d{2}-\\d{2}-\\d{4}/").count() == 1, "story board shows the calculated date")
+        ok(await pg.locator("[data-slot=witnesses][data-filled=no].story-glow").count() == 1, "an unsaid slot (Witnesses) glows")
         await pg.screenshot(path=f"{SHOTS}-1-record.png", full_page=True)
 
         await pg.get_by_role("button", name="Prepare the statement now").click()
@@ -86,6 +90,16 @@ async def main():
         ok(await pg.get_by_text("Missing crucial information").count() > 0, "missing information panel is shown")
         ok(await pg.get_by_text("Ask:").count() > 0, "missing details come with a question to ask")
         await pg.screenshot(path=f"{SHOTS}-2-review.png", full_page=True)
+
+        # Full conversation: original-language and English tabs
+        await pg.get_by_role("button", name="Full conversation").click()
+        ok(await pg.get_by_role("tab", name="In Hindi").count() == 1, "Full conversation has an 'In Hindi' tab")
+        await pg.get_by_role("tab", name="In English").click()
+        await pg.wait_for_selector("[data-testid=english-conversation] p[lang=en]", timeout=20000)
+        ok(await pg.locator("[data-testid=english-conversation] p[lang=en]").count() >= 2, "'In English' shows every turn in English")
+        await pg.screenshot(path=f"{SHOTS}-2b-english.png", full_page=True)
+        await pg.get_by_role("tab", name="In Hindi").click()
+        await pg.get_by_role("button", name="Full conversation").click()
 
         # approve every paragraph
         for _ in range(10):

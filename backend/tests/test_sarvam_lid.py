@@ -47,3 +47,63 @@ def test_low_confidence_is_not_used(monkeypatch):
     assert g.language is None
     monkeypatch.setattr(sarvam_lid, "detect", lambda *a, **k: sarvam_lid.LanguageGuess("mr", 0.8, "x"))
     assert sarvam_lid.detect_or_none(b"x", settings()).language == "mr"
+
+
+
+def test_sarvam_is_only_the_last_resort_for_recordings():
+    from app.services.speech.stt_base import FallbackSTTProvider, TranscriptionResult
+    from app.services.speech.sarvam_provider import SarvamSTTProvider
+    sent = []
+
+    def post(url, headers, files, data, timeout):
+        sent.append(data)
+        return Resp({"transcript": " ನನ್ನ ಮೊಬೈಲ್ ಕಳುವಾಗಿದೆ ", "language_code": "kn-IN"})
+
+    class Groq:
+        def __init__(self, fail): self.fail, self.name = fail, "groq"
+        def transcribe(self, wav, language, prompt=None, detect=False):
+            if self.fail:
+                raise RuntimeError("groq down")
+            return TranscriptionResult("groq text", None, 1, "groq", "whisper", language)
+
+    sarvam = SarvamSTTProvider("k", "https://api.sarvam.ai/speech-to-text", post=post)
+    ok = FallbackSTTProvider(FallbackSTTProvider(Groq(False), Groq(False)), sarvam)
+    assert ok.transcribe(b"x", "kn").text == "groq text" and sent == []          # Groq works: Sarvam untouched
+    down = FallbackSTTProvider(FallbackSTTProvider(Groq(True), Groq(True)), sarvam)
+    r = down.transcribe(b"x", "or")
+    assert r.text == "ನನ್ನ ಮೊಬೈಲ್ ಕಳುವಾಗಿದೆ" and "fallback" in r.provider
+    assert sent[-1] == {"language_code": "od-IN", "mode": "transcribe"}          # told the language, no translation
+    assert down.transcribe(b"x", "kn", detect=True).language == "kn" and sent[-1]["language_code"] == "unknown"
+
+
+
+def test_only_odia_recordings_go_to_sarvam(monkeypatch):
+    from app.services.speech import routing
+    from app.services.speech.stt_base import TranscriptionResult
+    sent = []
+
+    def post(url, headers, files, data, timeout):
+        sent.append(data)
+        return Resp({"transcript": "ମୋ ମୋବାଇଲ ଚୋରି ହୋଇଗଲା", "language_code": "od-IN"})
+
+    import httpx
+    monkeypatch.setattr(httpx, "post", post)
+
+    class Whisper:
+        name = "groq"
+        def transcribe(self, wav, language, prompt=None, detect=False):
+            return TranscriptionResult("whisper text", None, 1, "groq", "whisper-large-v3", language)
+
+    s, w = settings(), Whisper()
+    for lang in ("hi", "kn", "mr", "en", "bn"):                      # every other language: Whisper only
+        assert routing.transcribe(w, b"x", lang, settings=s).text == "whisper text"
+    assert sent == []
+    r = routing.transcribe(w, b"x", "or", settings=s)                # Odia: Sarvam, told it is Odia
+    assert r.text == "ମୋ ମୋବାଇଲ ଚୋରି ହୋଇଗଲା" and r.provider == "sarvam" and r.language == "or"
+    assert sent[-1] == {"language_code": "od-IN", "mode": "transcribe"}
+    r = routing.transcribe(w, b"x", "hi", detect=True, expect=("or", "hi"), settings=s)   # auto-detect, Odia complaint
+    assert r.provider == "sarvam" and r.language == "or" and sent[-1]["language_code"] == "unknown"
+    assert routing.transcribe(w, b"x", "hi", detect=True, expect=("hi", "hi"), settings=s).text == "whisper text"
+    assert routing.transcribe(w, b"x", "or", settings=settings(key=None)).text == "whisper text"   # no key: Whisper
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down")))
+    assert routing.transcribe(w, b"x", "or", settings=s).text == "whisper text"                    # Sarvam down

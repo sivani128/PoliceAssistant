@@ -64,3 +64,17 @@ def test_rate_limit_reported_after_wait():
         assert False
     except AIUnavailable as e:
         assert e.rate_limited
+
+
+
+def test_light_tasks_try_the_small_model_first(monkeypatch):
+    from types import SimpleNamespace
+    from app.services.ai import llm_base
+    from app.services.ai import openai_provider
+    s = SimpleNamespace(provider_status=lambda: {"llm": "groq"}, llm_provider="groq", groq_model="openai/gpt-oss-120b",
+                        groq_fallback_models="openai/gpt-oss-20b", llm_fallback_provider="none", llm_retry_max_wait_seconds=1)
+    monkeypatch.setattr("app.core.config.get_settings", lambda: s)
+    monkeypatch.setattr(openai_provider.GroqProvider, "from_settings",
+                        classmethod(lambda cls, st, model=None: SimpleNamespace(model=model or st.groq_model, name="groq")))
+    assert [p.model for p in llm_base.get_llm_provider().providers] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+    assert [p.model for p in llm_base.get_llm_provider(light=True).providers] == ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]

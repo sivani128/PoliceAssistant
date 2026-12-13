@@ -1,3 +1,4 @@
+import pathlib
 """End-to-end lifecycle against SQLite with mock AI. Requires the full requirements.txt."""
 import base64
 import os
@@ -162,3 +163,70 @@ def test_language_button_uses_sarvam_when_configured(client, monkeypatch):
                         files={"file": ("a.wav", _tone_wav(), "audio/wav")})
         assert r.status_code == 200, r.text
         assert (r.json()["language"], r.json()["how"]) == (want, how), r.json()
+
+
+def test_recording_does_not_use_sarvam_language_detection():
+    import app.api.v1.transcription as tr      # Sarvam only writes Odia (routing.py)
+    assert not hasattr(tr, "sarvam_lid") and "sarvam_lid" not in pathlib.Path(tr.__file__).read_text()
+
+
+def test_conversation_in_english_tab(client):
+    h = login(client, "off")
+    c = client.post("/api/v1/complaints", json={"narration_language": "hi"}, headers=h).json()
+    for t in ("मेरा फोन 12 तारीख को खो गया", "उसका नंबर 98765 43210 था"):
+        client.post(f"/api/v1/complaints/{c['id']}/segments", json={"text": t, "language": "hi"}, headers=h)
+    r = client.post(f"/api/v1/complaints/{c['id']}/conversation/english", headers=h)
+    assert r.status_code == 200, r.text
+    turns = r.json()["turns"]
+    assert [t["text"] for t in turns] == ["[MOCK EN] मेरा फोन 12 तारीख को खो गया", "[MOCK EN] उसका नंबर 98765 43210 था"]
+    # nothing changes in the complaint itself
+    assert client.get(f"/api/v1/complaints/{c['id']}", headers=h).json()["segments"][0]["text"] == "मेरा फोन 12 तारीख को खो गया"
+    # another officer cannot read it
+    assert client.post(f"/api/v1/complaints/{c['id']}/conversation/english", headers=login(client, "off2")).status_code == 403
+
+
+def test_english_copy_flags_changed_numbers_and_retries_missing_turns():
+    from app.services.ai import translation as tr
+    from app.services.ai.llm_base import LLMResult
+
+    class P:
+        def complete_json(self, *, task, user, **k):
+            import json
+            if task == "translate_turns":     # leaves out S2 and changes a number in S1
+                return LLMResult({"turns": [{"id": "S1", "translation": "My phone was lost on the 13th"}]}, "p", "m", 0)
+            return LLMResult({"translation": "His number was 98765 43210"}, "p", "m", 0)
+
+    out, _ = tr.turns_to_english(P(), [{"id": "S1", "speaker": "complainant", "text": "मेरा फोन 12 तारीख को खो गया"},
+                                       {"id": "S2", "speaker": "complainant", "text": "उसका नंबर 98765 43210 था"}], "hi")
+    assert out[0]["flags"] and out[1]["text"] == "His number was 98765 43210" and not out[1]["flags"]
+    assert tr.turns_to_english(P(), [{"id": "S1", "speaker": "officer", "text": "When?"}], "en")[0][0]["text"] == "When?"
+
+
+def test_story_board_and_who_spoke(client):
+    h = login(client, "off")
+    c = client.post("/api/v1/complaints", json={"narration_language": "hi"}, headers=h).json()
+    empty = client.post(f"/api/v1/complaints/{c['id']}/storyboard", headers=h).json()["slots"]
+    assert [s["key"] for s in empty] == ["who", "what", "when", "where", "how", "witnesses"] and not any(s["value"] for s in empty)
+    client.post(f"/api/v1/complaints/{c['id']}/segments", headers=h,
+                json={"text": "मेरा बेटा सोनू 2 दिन पहले बाज़ार के पास से लापता है।", "language": "hi"})
+    slots = {s["key"]: s for s in client.post(f"/api/v1/complaints/{c['id']}/storyboard", headers=h).json()["slots"]}
+    assert slots["what"]["value"] and slots["what"]["segment_id"]
+    assert slots["when"]["date"]["display"]                         # "2 दिन पहले" -> a calendar date, by code
+    assert not slots["witnesses"]["value"]                           # not said -> empty (the slot glows in the UI)
+    r = client.post(f"/api/v1/complaints/{c['id']}/who-spoke", headers=h, json={"text": "कब हुआ यह?", "before": []}).json()
+    assert r == {"who": "officer", "sure": True}
+    assert client.post(f"/api/v1/complaints/{c['id']}/storyboard", headers=login(client, "off2")).status_code == 403
+
+
+def test_story_board_drops_words_never_said():
+    from app.services.ai import storyboard
+    from app.services.ai.llm_base import LLMResult
+
+    class P:
+        def complete_json(self, **k):
+            return LLMResult({"slots": [{"key": "where", "value": "Railway station", "quote": "at the railway station"},
+                                        {"key": "what", "value": "Phone stolen", "quote": "my phone was stolen"}]}, "p", "m", 0)
+
+    out = {s["key"]: s for s in storyboard.build(P(), [{"id": "a", "speaker": "conversation",
+                                                        "text": "Sir, my phone was stolen yesterday.", "said_at": None}], "en")}
+    assert out["what"]["value"] == "Phone stolen" and out["where"]["value"] == ""      # invented place is dropped

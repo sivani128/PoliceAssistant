@@ -41,7 +41,7 @@ from app.services import voiceprint
 from app.services.ai import fact_guard as fg
 from app.services.speech import speaker as spk
 from app.services.speech.stt_base import get_stt_provider
-from app.services.speech import sarvam_lid
+from app.services.speech import routing as route
 from app.services.speech.wav import InvalidAudio, inspect_wav, read_limited
 
 router = APIRouter(prefix="/complaints", tags=["speech"])
@@ -89,14 +89,9 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
         stt = get_stt_provider()
         prompt = current["original_text"] if (current and hint) else None
         fb = fallback if fallback in SUPPORTED_NARRATION_LANGUAGES else None
-        # Sarvam (when its key is set) decides the spoken language; Whisper then transcribes in that language
-        lid = sarvam_lid.detect_or_none(wav, get_settings()) if hint is None else None
-        lid_lang = intake.DETECTED_ALIASES.get(lid.language or "", lid.language) if lid else None
-        if lid_lang in SUPPORTED_NARRATION_LANGUAGES:
-            hint = lid_lang
-            prompt = current["original_text"] if current else None
+        # Whisper writes every language except Odia; Odia goes to Sarvam (services/speech/routing.py)
         # with detection on, Whisper ignores the language; a backup that cannot detect uses it
-        result = stt.transcribe(wav, hint or fb or narr, prompt, detect=hint is None)
+        result = route.transcribe(stt, wav, hint or fb or narr, prompt, detect=hint is None, expect=(fb, narr))
         if hint is None and result.text:
             # Whisper's guess on a short turn is often "Hindi" for Marathi or "English" for romanised speech
             result.language = intake.refine_detected(result.language, result.text)
@@ -105,12 +100,12 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
             # detection gave a language we do not handle (e.g. Urdu for Punjabi or Hindi speech) -> retry in the
             # complainant's language if the officer set one, otherwise in the statement language
             spoken = fb or narr
-            result = stt.transcribe(wav, spoken, None, detect=False)
+            result = route.transcribe(stt, wav, spoken, None, detect=False)
         if not result.text:
             db.rollback()
             return {}
         text, flags = svc.convert_to_narration_language(c, result.text, spoken, get_llm_provider())
-        flags = flags + speaker_flags
+        flags = flags + speaker_flags + _script_flags(spoken, result.text)
         dur = result.duration_ms or duration
         if current:   # same turn: extend its transcript
             seg = svc.append_to_segment(db, c, append_to, text, result.confidence, dur, spoken_text=result.text,
@@ -132,6 +127,18 @@ def _transcribe_and_store(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: byte
         db.close()
 
 
+def _script_flags(spoken: str | None, text: str) -> list[dict]:
+    """Whisper cannot write Odia: Odia speech comes back in another script (often Kannada). Warn the officer."""
+    if spoken != "or" or not text:
+        return []
+    got = intake.script_language(text)
+    if got is None or got == "or":
+        return []
+    return [fg.Flag("WRONG_SCRIPT", fg.WARNING,
+                    "Spoken in Odia, but it came back in another script (Whisper cannot write Odia; Odia needs the Sarvam key). "
+                    "Check this entry and type it in Odia if needed.").to_dict()]
+
+
 def _dictate(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: bytes, ip: str | None, target: str) -> dict:
     """Voice instead of typing for corrections: transcribe one utterance and return the text.
 
@@ -149,10 +156,10 @@ def _dictate(complaint_id: uuid.UUID, user_id: uuid.UUID, wav: bytes, ip: str | 
         svc.require_editable(c)
         narr = c.narration_language
         stt = get_stt_provider()
-        result = stt.transcribe(wav, narr, None, detect=True)
+        result = route.transcribe(stt, wav, narr, None, detect=True, expect=(narr,))
         spoken = result.language or narr
         if spoken not in SUPPORTED_NARRATION_LANGUAGES:
-            result = stt.transcribe(wav, narr, None, detect=False)
+            result = route.transcribe(stt, wav, narr, None, detect=False)
             spoken = narr
         if not result.text:
             return {"text": "", "spoken_text": "", "spoken_language": spoken, "converted": False, "flags": []}

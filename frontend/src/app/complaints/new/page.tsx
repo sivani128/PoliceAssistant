@@ -83,12 +83,6 @@ export default function NewComplaintPage() {
               <option value="">Not sure — detect automatically</option>
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name} — {l.native}</option>)}
             </Select>
-            <p className="text-xs text-muted-foreground">The language the complainant speaks, if it differs from the statement
-              (for example a Punjabi-speaking complainant at a Tamil Nadu station). Every utterance is still detected
-              automatically, so you can speak your own language; this is used when detection is unsure.</p>
-            <p className="text-xs text-muted-foreground"><b>If the complainant cannot read:</b> tap <i>Complainant speaks</i> and ask
-              them to say one sentence in their own language, for example their name and village. They can also just say the
-              language’s name.</p>
             {langHeard && (
               <div className="rounded-md border bg-muted/30 p-2 text-sm">
                 {langHeard.heard && <p className="text-xs text-muted-foreground">Heard: “{langHeard.heard}”</p>}
@@ -120,16 +114,13 @@ export default function NewComplaintPage() {
           </div>
           <div className="space-y-1.5 rounded-xl border bg-muted/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label htmlFor="cat" className="flex items-center gap-2 text-sm font-semibold"><Step n={3} /> Type of matter <span className="font-normal text-muted-foreground">(optional, chosen by you)</span></Label>
+              <Label htmlFor="cat" className="flex items-center gap-2 text-sm font-semibold"><Step n={3} /> Type of matter <span className="font-normal text-muted-foreground">(optional)</span></Label>
               <VoicePick purpose="matter" label="Complainant says what happened" onResult={onMatterVoice}
                          language={complainantLanguage || language || undefined} />
             </div>
             <Select id="cat" value={category} onChange={(e) => setCategory(e.target.value)}>
               {INCIDENT_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </Select>
-            <p className="text-xs text-muted-foreground">Used only for your own reference. The assistant does not classify complaints.
-              Choose the complainant’s language first, then ask them to say a short sentence, for example
-              “मेरी बाइक चोरी हो गई”.</p>
             {matterHeard && (
               <div className="rounded-md border bg-muted/30 p-2 text-sm">
                 {matterHeard.heard && <p className="text-xs text-muted-foreground">Heard: “{matterHeard.heard}”</p>}

@@ -221,6 +221,25 @@ TRANSLATE_SCHEMA = {
     "properties": {"translation": {"type": "string"}},
 }
 
+TRANSLATE_TURNS_PROMPT_VERSION = "translate-turns-v1"
+TRANSLATE_TURNS_SYSTEM = """You translate a police complaint interview in India from {source_name} into English, turn by
+turn, so an officer can read the whole conversation in English. Input: turns with an id, a speaker and text.
+RULES
+1. Translate every turn faithfully, sentence by sentence. Do not add, remove, merge, summarise, answer or explain.
+2. Keep the speaker's voice (first person stays first person; a question stays a question).
+3. Keep every number, date, time, amount, vehicle number, phone number and ID exactly as written (same digits).
+4. Write personal names, shop names and place names in English letters; do not translate them.
+5. Keep uncertainty words ("I think", "maybe", "around"). Do not add legal terms.
+Return JSON {{"turns": [{{"id": "<same id>", "translation": "..."}}]}} with one item per input turn, same ids.
+"""
+
+TRANSLATE_TURNS_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["turns"],
+    "properties": {"turns": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["id", "translation"],
+        "properties": {"id": {"type": "string"}, "translation": {"type": "string"}}}}},
+}
+
 CONSISTENCY_SYSTEM = """You help a police officer in India notice where a complainant's OWN statements differ, so the
 officer can ask her to clarify. You do not judge whether anyone is telling the truth.
 Input: turns S1..Sn in {language_name}, each with a speaker: "complainant", "officer", or "conversation" (an
