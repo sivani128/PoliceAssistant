@@ -36,7 +36,11 @@ class FallbackSTTProvider:
     def transcribe(self, wav: bytes, language: str, prompt: str | None = None,
                    detect: bool = False) -> TranscriptionResult:
         try:
-            return self.primary.transcribe(wav, language, prompt, detect=detect)
+            result = self.primary.transcribe(wav, language, prompt, detect=detect)
+            # nothing recognised in a recording of more than a second: let the backup try before giving up
+            if result.text.strip() or len(wav) < 44 + 32000:
+                return result
+            raise ValueError("main speech-to-text returned no words")
         except Exception as primary_error:  # noqa: BLE001 - any failure of the main service
             import logging
             logging.getLogger(__name__).warning("Main speech-to-text failed (%s); using %s",

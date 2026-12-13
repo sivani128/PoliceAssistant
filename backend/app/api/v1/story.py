@@ -45,7 +45,8 @@ def statement_in_english(cid: uuid.UUID, request: Request, user: User = Depends(
     cur = svc.latest_draft(db, c)
     blocks = [b for b in (cur[1].get("blocks", []) if cur else []) if b.get("status") != "removed"]
     turns = [{"id": b["id"], "speaker": "statement", "text": b["text"]} for b in blocks]
-    out, info = tr.turns_to_english(get_llm_provider(light=True), turns, c.narration_language)
+    out, info = tr.turns_to_english(get_llm_provider(light=True), turns, c.narration_language,
+                                    backup=get_llm_provider())
     audit.record(db, user, "statement.english", "complaint", c.id, {"paragraphs": len(turns), "model": info.get("model")},
                  client_ip(request))
     db.commit()

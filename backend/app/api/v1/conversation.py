@@ -22,7 +22,8 @@ def conversation_in_english(cid: uuid.UUID, request: Request, user: User = Depen
     c = svc.get_for_user(db, user, cid)
     segs = svc.list_segments(db, c)
     turns = [{"id": s["id"], "speaker": s["speaker"], "text": s["text"]} for s in segs]
-    out, info = tr.turns_to_english(get_llm_provider(light=True), turns, c.narration_language)
+    out, info = tr.turns_to_english(get_llm_provider(light=True), turns, c.narration_language,
+                                    backup=get_llm_provider())
     audit.record(db, user, "conversation.english", "complaint", c.id,
                  {"turns": len(turns), "model": info.get("model")}, client_ip(request))
     db.commit()

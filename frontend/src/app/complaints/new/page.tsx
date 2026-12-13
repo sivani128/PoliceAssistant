@@ -6,7 +6,7 @@ import { ArrowRight, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ComplainantForm } from "@/components/complainant-form";
 import { LanguageBar } from "@/components/language-bar";
-import { Recorder } from "@/components/recorder";
+import { Recorder, type RecorderControl } from "@/components/recorder";
 import { RegistrationInfo } from "@/components/registration-info";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,23 @@ export default function NewComplaintPage() {
       setC((prev) => (prev ? { ...prev, complainant: next } : prev));
     } catch { /* the officer can type it */ }
   };
+  // Next while still recording: stop first, wait for the last words and the details, then go on
+  const recorder = useRef<RecorderControl | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const leavingRef = useRef(false);
+  const goNext = () => { if (c) router.push(`/complaints/${c.id}/record`); };
+  const next = () => {
+    if (!recorder.current?.isActive()) return goNext();
+    leavingRef.current = true;
+    setLeaving(true);
+    recorder.current.stop();
+    setTimeout(() => { if (leavingRef.current) goNext(); }, 20000);   // never get stuck here
+  };
+  const onStopped = async () => {
+    if (timer.current) clearTimeout(timer.current);
+    await fillFromConversation();
+    if (leavingRef.current) { leavingRef.current = false; goNext(); }
+  };
   const reload = async () => { if (c) setC(await api.get<ComplaintDetail>(`/complaints/${c.id}`)); };
 
   return (
@@ -77,12 +94,12 @@ export default function NewComplaintPage() {
               <LanguageBar complaintId={c.id} detected={detected} onDone={() => { setDetected(null); void reload(); }} onError={setError} />
             )}
             <Recorder complaintId={c.id} language={c.narration_language} onSegment={onSegment}
-                      onStopped={() => { if (timer.current) clearTimeout(timer.current); void fillFromConversation(); }}
+                      onStopped={() => void onStopped()} control={recorder}
                       onVoiceGender={onVoiceGender} title="Ask for the basic details" />
             {filling && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Filling in the details…</p>}
             <ComplainantForm key={JSON.stringify(c.complainant)} complaintId={c.id} initial={c.complainant} />
-            <Button size="lg" variant="brand" className="w-full" onClick={() => router.push(`/complaints/${c.id}/record`)}>
-              Next: what happened <ArrowRight />
+            <Button size="lg" variant="brand" className="w-full" onClick={next} disabled={leaving}>
+              {leaving ? <><Loader2 className="animate-spin" /> Stopping the recording and saving the details…</> : <>Next: what happened <ArrowRight /></>}
             </Button>
           </>
         )}

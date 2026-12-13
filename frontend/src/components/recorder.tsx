@@ -17,13 +17,17 @@ import { VoiceLanes, type Utterance, type Who } from "@/components/voice-lanes";
 
 type State = "idle" | "connecting" | "recording" | "paused" | "stopping";
 
+/** Lets a page stop the recording itself (e.g. Next pressed while still recording). */
+export type RecorderControl = { stop: () => void; isActive: () => boolean };
+
 /**
  * Listens to the whole conversation — no speaker selection. Each Start→Stop recording becomes one
  * transcript entry. Pauses are detected in the browser and each utterance is streamed over a WebSocket;
  * speech in any language comes back converted into the complaint's language. Audio is never stored.
  */
 export function Recorder({ complaintId, language, onSegment, onStopped, onRecordingChange, title = "Listen", description, disabled,
-  complainantLanguage = "", onComplainantLanguageChange, onVoiceGender }: {
+  complainantLanguage = "", onComplainantLanguageChange, onVoiceGender, control }: {
+  control?: React.MutableRefObject<RecorderControl | null>;
   onVoiceGender?: (gender: string) => void;      // a guess from the complainant's voice pitch, for the officer to confirm
   complaintId: string; language: string; onSegment: (s: Segment) => void;
   complainantLanguage?: string;                   // the complainant's language: a hint when detection is unsure
@@ -262,6 +266,11 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
       maybeFireStopped();
     }, 50);
   }
+
+  if (control) control.current = {
+    stop: () => { if (stateRef.current === "recording" || stateRef.current === "paused") stop(); },
+    isActive: () => stateRef.current !== "idle",
+  };
 
   const active = state === "recording" || state === "paused";
   return (

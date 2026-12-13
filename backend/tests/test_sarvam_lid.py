@@ -132,3 +132,16 @@ def test_sarvam_text_gets_the_cough_filter():
     p = SarvamSTTProvider("k", "u", post=lambda *a, **k: Resp({"transcript": "मेरा फोन चोरी हो गया", "language_code": "hi-IN"}))
     r = p.transcribe(b"x", "hi", detect=True)
     assert r.text == "मेरा फोन चोरी हो गया" and r.language == "hi" and r.duration_ms == 0
+
+
+def test_backup_tries_when_main_returns_no_words():
+    from app.services.speech.stt_base import FallbackSTTProvider, TranscriptionResult
+
+    class P:
+        def __init__(self, name, text): self.name, self.text = name, text
+        def transcribe(self, wav, language, prompt=None, detect=False):
+            return TranscriptionResult(text=self.text, confidence=None, duration_ms=0, provider=self.name, model="m", language=language)
+    chain = FallbackSTTProvider(P("sarvam", ""), P("groq", "मेरी बाइक चोरी हो गई"))
+    r = chain.transcribe(b"x" * 64000, "hi")                  # 2 seconds of audio, nothing from the main service
+    assert r.text == "मेरी बाइक चोरी हो गई" and "fallback" in r.provider
+    assert chain.transcribe(b"x" * 1000, "hi").text == ""     # a click: no second call needed
