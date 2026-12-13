@@ -160,3 +160,43 @@ def test_age_said_in_words_is_kept_for_checking():
     assert out["age"]["value"] == "42" and out["age"]["check"]       # said in words, quote is about age
     assert "address" not in out                                        # not in the quote: never invented
     assert "name" not in out                                           # other script: still needs her exact words
+
+
+
+def test_gender_from_own_words_or_relation_and_relation_words_are_not_names():
+    from app.services.ai.drafting import verify_complainant_details
+    turns = [{"id": "a", "speaker": "conversation", "text": "मेरा नाम सीमा है, मैं कल बाज़ार गई थी। यह शिकायत मेरी बीवी के बारे में है।"},
+             {"id": "b", "speaker": "conversation", "text": "मेरा नाम रवि है, मेरे पिता का नाम सुरेश है।"}]
+    out = {d["field"]: d for d in verify_complainant_details(
+        [{"field": "gender", "value": "female", "quote": "मैं कल बाज़ार गई थी", "segment_id": "S1"},
+         {"field": "victim_name", "value": "बीवी", "quote": "मेरी बीवी के बारे में", "segment_id": "S1"}],
+        {"S1": "a"}, turns)}
+    assert out["gender"]["value"] == "Female" and "victim_name" not in out
+    out2 = {d["field"]: d for d in verify_complainant_details(
+        [{"field": "name", "value": "रवि", "quote": "मेरा नाम रवि है", "segment_id": "S2"},
+         {"field": "relation", "value": "S/o", "quote": "मेरे पिता का नाम सुरेश है", "segment_id": "S2"},
+         {"field": "relative_name", "value": "सुरेश", "quote": "मेरे पिता का नाम सुरेश है", "segment_id": "S2"}],
+        {"S2": "b"}, turns)}
+    assert out2["gender"]["value"] == "Male" and out2["gender"]["check"]       # from "son of", marked to check
+    none = verify_complainant_details([{"field": "gender", "value": "Female", "quote": "never said this", "segment_id": "S1"}],
+                                      {"S1": "a"}, turns)
+    assert none == []                                                           # no real quote: never filled
+
+
+
+def test_name_change_is_flagged_even_without_the_ai():
+    from app.services.ai import consistency
+    turns = [{"id": "a", "speaker": "conversation", "text": "मेरी बीवी रेशमा कल से घर नहीं आई।"},
+             {"id": "b", "speaker": "conversation", "text": "मेरी पत्नी संगीता बाज़ार गई थी।"}]
+    people = [{"name": "रेशमा", "role": "victim", "relation_type": "wife", "relation_label": "Wife",
+               "quote": "मेरी बीवी रेशमा", "segment_id": "a"},
+              {"name": "संगीता", "role": "victim", "relation_type": "wife", "relation_label": "Wife",
+               "quote": "मेरी पत्नी संगीता", "segment_id": "b"}]
+    alerts = consistency.name_conflicts(people, turns)
+    assert len(alerts) == 1 and alerts[0]["topic"] == "name" and alerts[0]["severity"] == "major"
+    assert "रेशमा" in alerts[0]["explanation"] and "संगीता" in alerts[0]["explanation"]
+    same = [dict(people[0]), {**people[0], "name": "रेशमा खान", "quote": "मेरी पत्नी संगीता", "segment_id": "b"}]
+    assert consistency.name_conflicts(same, turns) == []            # fuller form of the same name: no alert
+    own = consistency.own_name_conflicts([{"field": "name", "value": "Reshma", "quote": "q1", "segment_id": "a"},
+                                          {"field": "name_also", "value": "Sangeeta", "quote": "q2", "segment_id": "b"}], turns)
+    assert len(own) == 1 and "Reshma" in own[0]["explanation"]

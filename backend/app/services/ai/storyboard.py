@@ -19,13 +19,15 @@ SLOTS = ["who", "what", "when", "where", "how", "witnesses"]
 STORY_SYSTEM = """You help a police officer in India see, at a glance, which basic facts of a complaint have been
 said so far. Input: conversation turns in {language_name} (questions by the officer may be mixed in).
 For each of these six slots, fill it ONLY if the COMPLAINANT (or the person with them) actually said it:
-- who: the people involved (victim, suspect, the complainant's relation to them)
+- who: the OTHER people involved - never the complainant themself. The person harmed if it is not the complainant
+  (e.g. "son Sonu"), the suspect(s) (e.g. "unknown man on a bike"), anyone else present. Give each with a role,
+  e.g. "Victim: son Sonu; Suspect: unknown man" (up to 15 words). Use the names and relations exactly as said.
 - what: what happened (theft, lost, missing person, assault, fraud...)
 - when: date or day and time of the incident, as said
 - where: place of the incident, as said
 - how: how it happened (the sequence or method)
 - witnesses: anyone who saw it
-For a filled slot give "value": a very short note (at most 8 words) in {language_name}, and "quote": the exact words
+For a filled slot give "value": a very short note (at most 8 words; "who" up to 15) in {language_name}, and "quote": the exact words
 copied from one turn that support it. If a slot was not said, leave value and quote empty. Never guess.
 Return JSON {{"slots": [{{"key": "...", "value": "...", "quote": "..."}}]}} with all six keys."""
 

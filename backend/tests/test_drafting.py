@@ -168,7 +168,8 @@ def test_unlabelled_conversation_details_and_confirmation():
         "needs_confirmation": [{"detail": "Time 7 pm only in a question", "quote": "क्या 7 बजे हुआ था", "segment_id": "S1"}]})
     content, _ = drafting.generate_draft(llm, "hi", CONV)
     fields = {d["field"]: d["value"] for d in content["complainant_suggestions"]}
-    assert fields == {"name": "सीमा शर्मा", "relation": "W/o", "relative_name": "राजेश शर्मा", "phone": "9876543210"}
+    assert fields == {"name": "सीमा शर्मा", "relation": "W/o", "relative_name": "राजेश शर्मा", "phone": "9876543210",
+                      "gender": "Female"}                                   # "wife of" -> Female, marked to check
     assert content["needs_confirmation"][0]["quote"] == "क्या 7 बजे हुआ था"
     assert content["checklist"][0]["verified"]          # quotes from unlabelled turns count
 

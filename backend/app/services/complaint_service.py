@@ -130,8 +130,8 @@ def set_complainant(db: Session, c: Complaint, data: dict) -> None:
     c.complainant_enc = crypto.encrypt_json(final_dek(c), data, f"{c.id}:complainant")
 
 
-COMPLAINANT_FIELDS = ("name", "relation", "relative_name", "age", "address", "phone", "filing_for", "victim_name",
-                      "victim_relation", "victim_age")
+COMPLAINANT_FIELDS = ("name", "relation", "relative_name", "age", "gender", "address", "phone", "filing_for",
+                      "victim_name", "victim_relation", "victim_age")
 _FIELD_MAX = {"name": 200, "relative_name": 200, "victim_name": 200, "address": 600, "phone": 20, "age": 3,
               "victim_age": 3, "relation": 3, "filing_for": 5, "victim_relation": 20}
 
@@ -410,7 +410,8 @@ def generate_draft(db: Session, c: Complaint, user: User, provider: LLMProvider)
     except drafting.DraftError as e:
         raise Unprocessable(str(e))
     prev = latest_draft(db, c)
-    content["consistency_alerts"] = _consistency(provider, c, t, prev[1].get("consistency_alerts", []) if prev else [])
+    content["consistency_alerts"] = _consistency(provider, c, t, prev[1].get("consistency_alerts", []) if prev else [],
+                                                 content)
     content = drafting.recheck(content, t)
     prefill_complainant(c, content.get("complainant_suggestions", []))
     source = DraftSource.ai_regenerated if prev else DraftSource.ai_generated
@@ -462,12 +463,23 @@ def restore_version(db: Session, c: Complaint, user: User, version: int) -> tupl
     return nv, content
 
 
-def _consistency(provider: LLMProvider, c: Complaint, t: list[dict], previous: list[dict]) -> list[dict]:
+def _consistency(provider: LLMProvider, c: Complaint, t: list[dict], previous: list[dict],
+                 content: dict | None = None) -> list[dict]:
+    """AI check (small model, so it never competes with the statement for the main model's quota) plus rule-based
+    name checks that always run. A failed AI check never blocks the officer; it is re-run later."""
+    from app.services.ai.llm_base import get_llm_provider
     try:
-        alerts, _ = consistency.check(provider, c.narration_language, t)
+        alerts, _ = consistency.check(get_llm_provider(light=True), c.narration_language, t)
     except Exception:
-        return previous          # a failed check never blocks the officer; it is simply re-run later
-    return consistency.merge(alerts, previous)
+        alerts = []
+    if content:
+        seen = {a["id"] for a in alerts}
+        for a in consistency.name_conflicts(content.get("people", []), t) + \
+                consistency.own_name_conflicts(content.get("complainant_suggestions", []), t):
+            if a["id"] not in seen:
+                alerts.append(a)
+                seen.add(a["id"])
+    return consistency.merge(alerts, previous) if (alerts or not previous) else previous
 
 
 def run_consistency(db: Session, c: Complaint, user: User, provider: LLMProvider) -> tuple[list[dict], DraftVersion | None, dict | None]:
@@ -475,7 +487,7 @@ def run_consistency(db: Session, c: Complaint, user: User, provider: LLMProvider
     t = turns(db, c)
     cur = latest_draft(db, c)
     previous = cur[1].get("consistency_alerts", []) if cur else []
-    alerts = _consistency(provider, c, t, previous)
+    alerts = _consistency(provider, c, t, previous, cur[1] if cur else None)
     if not cur or c.status not in EDITABLE:
         return alerts, None, None
     if alerts == previous:
@@ -500,7 +512,7 @@ def incorporate_answers(db: Session, c: Complaint, user: User, provider: LLMProv
                                          c.incident_category)
     except drafting.DraftError as e:
         raise Unprocessable(str(e))
-    new["consistency_alerts"] = _consistency(provider, c, t, content.get("consistency_alerts", []))
+    new["consistency_alerts"] = _consistency(provider, c, t, content.get("consistency_alerts", []), new)
     new = drafting.recheck(new, t)
     prefill_complainant(c, new.get("complainant_suggestions", []))
     nv = _save_version(db, c, new, DraftSource.ai_incorporated, user, info)

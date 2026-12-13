@@ -87,7 +87,7 @@ export default function RecordPage() {
                         description={`Press Start and talk with the complainant as you normally would. When you press Stop, the statement is prepared automatically in ${langName(c.narration_language)}. Audio is not stored.`} />
             </div>
             <div className="space-y-4">
-            <StoryBoard complaintId={id} segments={segments} language={c.narration_language} />
+            <StoryBoard complaintId={id} segments={segments} language={c.narration_language} onAnswered={upsert} />
             <Card>
               <CardHeader>
                 <CardTitle>What was heard</CardTitle>

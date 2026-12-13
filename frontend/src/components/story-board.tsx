@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, Eye, Loader2, MapPin, Route, ShieldQuestion, Users } from "lucide-react";
 import { api } from "@/lib/api";
-import type { MissingField, Segment } from "@/lib/types";
+import { DictateButton } from "@/components/dictate-button";
+import type { MissingField, Person, Segment } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface Slot {
@@ -38,10 +39,17 @@ const SLOT_OF: Record<string, Slot["key"]> = {
 const slotOf = (key: string): Slot["key"] => SLOT_OF[key] ?? "what";
 
 /** Who / What / When / Where / How / Witnesses, filled from the conversation as it happens. Empty slots glow. */
-export function StoryBoard({ complaintId, segments, language, columns = 3, onHover, missing, onMissingChange, disabled }: {
+const ROLE: Record<Person["role"], string> = {
+  victim: "Victim", suspect: "Suspect", witness: "Witness", companion: "With complainant", family_member: "Family", other: "Other",
+};
+
+export function StoryBoard({ complaintId, segments, language, columns = 3, onHover, missing, onMissingChange, disabled, people, complainantName, onAnswered }: {
   complaintId: string; segments: Segment[]; language: string; columns?: 2 | 3;
   onHover?: (segmentIds: string[] | null) => void;
   missing?: MissingField[]; onMissingChange?: (m: MissingField[]) => void; disabled?: boolean;
+  people?: Person[];          // after the statement: "Who" comes from its verified list of people (each with a quote)
+  complainantName?: string;   // never shown under "Who"
+  onAnswered?: (s: Segment) => void;   // mic in a tile: the answer joins the conversation
 }) {
   const skipKey = `pa-skip-${complaintId}`;
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
@@ -97,6 +105,18 @@ export function StoryBoard({ complaintId, segments, language, columns = 3, onHov
   }, [complaintId, key]);
 
   const byKey = new Map((slots ?? []).map((s) => [s.key, s]));
+  const me = (complainantName ?? "").trim().toLowerCase();
+  const involved = (people ?? []).filter((p) => (p.name || p.relation_label || p.description)
+    && !(me && p.name && (p.name.trim().toLowerCase() === me || me.includes(p.name.trim().toLowerCase()))));
+  if (involved.length) {
+    const value = involved.slice(0, 4).map((p) => {
+      const who = [p.relation_label && p.relation_label !== "Unknown" ? p.relation_label.toLowerCase() : "", p.name].filter(Boolean).join(" ")
+        || p.description;
+      return `${ROLE[p.role] ?? "Other"}: ${who}`;
+    }).join(" · ");
+    const first = involved[0];
+    byKey.set("who", { key: "who", value, quote: involved.map((p) => p.quote).join(" … "), segment_id: first.segment_id });
+  }
   const said = segments.length > 0;
   const filled = ORDER.filter((k) => byKey.get(k)?.value).length;   // said in the conversation
 
@@ -125,10 +145,14 @@ export function StoryBoard({ complaintId, segments, language, columns = 3, onHov
                    has ? "border-success/30 bg-success/5"
                        : skip ? "border-dashed bg-muted/40"
                        : said ? "story-glow border-destructive/50 bg-destructive/5" : "border-dashed bg-muted/30")}>
-              <div className={cn("mb-1 flex flex-wrap items-center gap-x-1.5 text-xs font-semibold uppercase tracking-wide",
+              <div className={cn("mb-1 flex flex-wrap items-center gap-x-1.5 pr-7 text-xs font-semibold uppercase tracking-wide",
                                  has ? "text-success" : empty ? "text-destructive" : "text-muted-foreground")}>
                 <Icon className="h-3.5 w-3.5" />{label}
                 {local && <span lang={language} className="normal-case tracking-normal">· {local}</span>}
+                {onAnswered && (
+                  <DictateButton compact complaintId={complaintId} disabled={disabled} onText={() => {}} className="absolute right-2 top-2"
+                                 onSegment={(seg) => { onAnswered(seg); lastRun.current = 0; window.setTimeout(() => void refresh(), 400); }} />
+                )}
               </div>
               {has ? (
                 <>

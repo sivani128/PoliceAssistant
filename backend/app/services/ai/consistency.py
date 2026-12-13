@@ -74,3 +74,54 @@ def merge(new: list[dict], previous: list[dict]) -> list[dict]:
     new_ids = {a["id"] for a in new}
     out += [p for p in previous if p["id"] not in new_ids and p.get("status") != "open"]
     return out
+
+
+
+def _norm_name(name: str) -> str:
+    return " ".join(name.casefold().replace(".", " ").split())
+
+
+def name_conflicts(people: list[dict], turns: list[dict], language: str = "en") -> list[dict]:
+    """Rule-based backup: the same person (same relation to the complainant, e.g. "wife", or the victim) named
+    differently in her own words -> an alert with both quotes. Works even when the AI check misses it or fails."""
+    speaker_of = {t["id"]: t["speaker"] for t in turns}
+    groups: dict[str, list[dict]] = {}
+    for p in people:
+        if not p.get("name") or speaker_of.get(p.get("segment_id"), "conversation") not in STATEMENT_SPEAKERS:
+            continue
+        rtype = p.get("relation_type") or "unknown"
+        key = f"rel:{rtype}" if rtype not in ("unknown", "other", "") else (
+            "victim" if p.get("role") == "victim" else None)
+        if key:
+            groups.setdefault(key, []).append(p)
+    out = []
+    for key, items in groups.items():
+        first = items[0]
+        for other in items[1:]:
+            if _norm_name(other["name"]) == _norm_name(first["name"]) or _norm_name(other["name"]) in _norm_name(first["name"]) \
+                    or _norm_name(first["name"]) in _norm_name(other["name"]):
+                continue                                   # "Reshma" and "Reshma Khan" are the same name
+            if not (first.get("segment_id") and other.get("segment_id")):
+                continue
+            label = first.get("relation_label") or first.get("relation_to_complainant") or "the same person"
+            out.append({"id": alert_id(first["quote"], other["quote"]), "segment_a": first["segment_id"],
+                        "quote_a": first["quote"], "segment_b": other["segment_id"], "quote_b": other["quote"],
+                        "topic": "name", "kind": "conflict", "severity": "major",
+                        "explanation": f"{label}: named “{first['name']}” and later “{other['name']}”.",
+                        "ask": "", "status": "open"})
+            break
+    return out
+
+
+def own_name_conflicts(details: list[dict], turns: list[dict]) -> list[dict]:
+    """Her own name given two different ways (two verified "name" details with different values)."""
+    names = [d for d in details if d.get("field") in ("name", "name_also") and d.get("segment_id")]
+    for a in names:
+        for b in names:
+            if a is not b and _norm_name(a["value"]) != _norm_name(b["value"]) and \
+                    _norm_name(a["value"]) not in _norm_name(b["value"]) and _norm_name(b["value"]) not in _norm_name(a["value"]):
+                return [{"id": alert_id(a["quote"], b["quote"]), "segment_a": a["segment_id"], "quote_a": a["quote"],
+                         "segment_b": b["segment_id"], "quote_b": b["quote"], "topic": "name", "kind": "conflict",
+                         "severity": "major", "explanation": f"Her name was given as “{a['value']}” and as “{b['value']}”.",
+                         "ask": "", "status": "open"}]
+    return []

@@ -97,6 +97,15 @@ def verify_checklist(items: list[dict], alias_to_id: dict, turns: list[dict]) ->
 
 
 import re as _re
+_RELATION_WORDS = {"बीवी", "बीबी", "पत्नी", "पति", "बेटा", "बेटी", "भाई", "बहन", "माँ", "मां", "पिता", "पापा", "मम्मी", "बायको",
+                   "नवरा", "मुलगा", "मुलगी", "आई", "बाबा", "wife", "husband", "son", "daughter", "brother", "sister",
+                   "mother", "father", "mom", "dad", "my wife", "my son", "my daughter", "मेरी बीवी", "मेरी पत्नी", "मेरा बेटा"}
+
+
+def _is_relation_word(value: str) -> bool:
+    return value.strip().strip(".,!?।").lower() in _RELATION_WORDS
+
+
 _AGE_WORDS = _re.compile(r"(साल|वर्ष|बरस|उम्र|उमर|वय|वर्षे|years?|yrs|age|বছর|বয়স|ਸਾਲ|ਉਮਰ|વર્ષ|ઉંમર|ବର୍ଷ|ବୟସ|வயது|ஆண்டு|సంవత్సరాలు|వయస్సు|"
                         r"ವರ್ಷ|ವಯಸ್ಸು|വയസ്സ്|വർഷം)", _re.I)
 
@@ -107,8 +116,16 @@ def verify_complainant_details(items: list[dict], alias_to_id: dict, turns: list
     out, seen = [], set()
     for it in items:
         field, value, quote = it.get("field"), str(it.get("value", "")).strip(), str(it.get("quote", "")).strip()
-        if field not in TEXT_FIELDS | {"relation", "filing_for", "victim_relation"} or field in seen:
+        if field not in TEXT_FIELDS | {"relation", "filing_for", "victim_relation", "gender"}:
             continue
+        if field in seen and field != "name":
+            continue
+        if field == "gender":
+            value = {"male": "Male", "female": "Female", "m": "Male", "f": "Female"}.get(value.lower(), "")
+            if not value:
+                continue
+        if field in ("name", "relative_name", "victim_name") and _is_relation_word(value):
+            continue                       # "बीवी" / "wife" is a relation, not a person's name
         if not value or not quote:
             continue
         sid = alias_to_id.get(str(it.get("segment_id", "")))
@@ -124,7 +141,7 @@ def verify_complainant_details(items: list[dict], alias_to_id: dict, turns: list
         elif field == "victim_relation":
             if value not in RELATION_TYPES or value == "unknown":
                 continue
-        exact = field in ("relation", "filing_for", "victim_relation") or fg.quote_in(value, quote) or (
+        exact = field in ("relation", "filing_for", "victim_relation", "gender") or fg.quote_in(value, quote) or (
             sid in text_of and fg.quote_in(value, text_of[sid]))
         # An age said in words ("बयालीस साल") cannot match the digits "42": accept it only when the quote is clearly
         # about age, and mark it for the officer to check. Any other value must be copied from her words.
@@ -132,11 +149,19 @@ def verify_complainant_details(items: list[dict], alias_to_id: dict, turns: list
                       and _AGE_WORDS.search(quote) is not None)
         if not (exact or spoken_age):
             continue
+        if field in seen:                  # a second "name": kept only for the name-change check, never filled in
+            out.append({"field": "name_also", "value": value, "quote": quote, "segment_id": sid if sid in text_of else None})
+            continue
         seen.add(field)
         out.append({"field": field, "value": value, "quote": quote, "segment_id": sid if sid in text_of else None,
                     **({} if exact else {"check": True})})
     if "relation" in seen and "relative_name" not in seen:
         out = [d for d in out if d["field"] != "relation"]
+    # gender from the stated relation (son of / daughter of / wife of), when the AI did not give it
+    rel = next((d for d in out if d["field"] == "relation"), None)
+    if rel and "gender" not in seen and rel["value"] in ("S/o", "D/o", "W/o"):
+        out.append({"field": "gender", "value": "Male" if rel["value"] == "S/o" else "Female", "quote": rel["quote"],
+                    "segment_id": rel["segment_id"], "check": True})
     # details about another person mean the complaint is on their behalf, even if "filing_for" was not given
     if {"victim_name", "victim_relation"} & seen and "filing_for" not in seen:
         src = next(d for d in out if d["field"] in ("victim_name", "victim_relation"))

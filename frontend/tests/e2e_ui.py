@@ -72,6 +72,8 @@ async def main():
            "the detected language is shown at the top for the officer to confirm")
         await pg.wait_for_selector("[data-slot=when][data-filled=yes]", timeout=45000)
         ok(await pg.locator("[data-slot=when][data-filled=yes]").count() == 1, "story board fills 'When' from the conversation")
+        ok(await pg.locator("[data-testid=story-board] [aria-label='Speak the answer']").count() == 6,
+           "every story tile has a mic to record the answer")
         ok(await pg.locator("[data-slot=when] >> text=/\\d{2}-\\d{2}-\\d{4}/").count() == 1, "story board shows the calculated date")
         ok(await pg.locator("[data-slot=witnesses][data-filled=no].story-glow").count() == 1, "an unsaid slot (Witnesses) glows")
         await pg.screenshot(path=f"{SHOTS}-1-record.png", full_page=True)

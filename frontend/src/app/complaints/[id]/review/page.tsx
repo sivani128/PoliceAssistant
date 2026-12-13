@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { BookOpenCheck, ChevronDown, ChevronRight, FilePlus2, Loader2, RefreshCw, Trash2 } from "lucide-react";
@@ -132,6 +132,7 @@ export default function StatementPage() {
     await reload();
   };
 
+  const tileTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const onStopped = useCallback(() => { convertAddition(); }, [id]);
   const upsert = (s: Segment) => setSegments((prev) => (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s]));
@@ -293,7 +294,14 @@ export default function StatementPage() {
               <aside className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
                 <StoryBoard complaintId={id} segments={segments} language={c.narration_language} columns={2}
                             onHover={(ids) => setHover(new Set(ids ?? []))} disabled={saving}
-                            missing={draft.content.missing_fields} onMissingChange={(m) => save(draft.content.blocks, m)} />
+                            missing={draft.content.missing_fields} onMissingChange={(m) => save(draft.content.blocks, m)}
+                            people={draft.content.people ?? []} complainantName={c.complainant.name}
+                            onAnswered={(sg) => {
+                              upsert(sg);
+                              // answers given in a tile become a proposed addition (submit or discard, as usual)
+                              if (tileTimer.current) clearTimeout(tileTimer.current);
+                              tileTimer.current = setTimeout(() => void convertAddition(), 3000);
+                            }} />
                 <ConfirmPanel content={draft.content} language={c.narration_language} onHover={(ids) => setHover(new Set(ids ?? []))} />
                 <MissingInfoPanel content={draft.content} readiness={draft.readiness} language={c.narration_language} disabled={saving}
                                   showMissing={false}

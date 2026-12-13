@@ -8,8 +8,8 @@ CONSISTENCY_PROMPT_VERSION = "consistency-v3"
 
 CHECK_STATUSES = ["stated", "complainant_does_not_know", "not_stated", "not_applicable"]
 OMIT_REASONS = ["officer_question", "repetition", "irrelevant_chatter", "unclear_audio"]
-COMPLAINANT_FIELDS = ["name", "relation", "relative_name", "age", "address", "phone", "filing_for", "victim_name",
-                      "victim_relation", "victim_age"]
+COMPLAINANT_FIELDS = ["name", "relation", "relative_name", "age", "gender", "address", "phone", "filing_for",
+                      "victim_name", "victim_relation", "victim_age"]
 PERSON_ROLES = ["victim", "suspect", "witness", "companion", "family_member", "other"]
 OTHER_SPEAKER_KINDS = ["companion", "family_member", "bystander", "unknown"]
 UNCLEAR_REASONS = ["overlapping_voices", "argument", "background_noise", "cut_off", "unclear_words"]
@@ -71,7 +71,8 @@ STRICT RULES
     relation to the complainant, one of: {relations}). value must be copied from the quote in the SAME script and
     spelling as the turn text (do not transliterate or translate names), except relation, filing_for and
     victim_relation, which use the fixed values above. filing_for "self" when the harm or loss is the
-    complainant's own. Never infer gender, age or relation from grammar or context. Omit anything not said.
+    complainant's own. Also gender ("Male" or "Female") - ONLY from the complainant's own words: what they say about themselves ("I am a woman"), their stated relation (son of / daughter of / wife of), or a gendered first-person verb in their own sentence (Hindi/Marathi "मैं गई थी" = Female, "मैं गया था" = Male); quote those words. Never from the name, the voice or anyone else's words. Never infer age or relation from grammar or context. Omit anything not
+    said. A name must be a person's name, never a relation word ("बीवी", "wife", "बेटा").
 15. needs_confirmation: details that matter but appear only in a question or are ambiguous (e.g. the question
     "क्या 7 बजे हुआ था?" with an unclear answer). detail = short English description; quote = the words from the
     turn; segment_id = that turn. Empty list if none.
@@ -246,7 +247,8 @@ Input: turns S1..Sn in {language_name}, each with a speaker: "complainant", "off
 unlabelled recording that may contain the officer's questions and the complainant's answers — ignore the questions).
 
 Report only real differences between things the COMPLAINANT said, e.g. different times, dates, places, amounts,
-numbers, order of events, or descriptions of people or property. Compare her narration with her answers to the
+numbers, order of events, descriptions of people or property, or a NAME that changes (the same person first called
+"Reshma", later "Sangeeta"; her own name given two ways) - a changed name is always "major". Compare her narration with her answers to the
 officer's questions, and different parts of the same narration with each other.
 Do NOT report: extra detail that does not conflict, stated uncertainty or a range ("5 or 5:30", "between 5 and 5:30"),
 anything the officer said, or different wording with the same meaning.
@@ -295,7 +297,8 @@ husband / guardian), relative_name, age, address, phone; and, when the complaint
 ("self" or "other"), victim_name, victim_age, victim_relation (one of: {relations}).
 Include the name even when it is a short answer to the officer's question ("Your name?" "Seema Sharma").
 value must be copied from the quote in the SAME script and spelling as the turn text (do not transliterate or
-translate), except relation, filing_for and victim_relation. Never guess: leave out anything not said.
+translate), except relation, filing_for, victim_relation and gender. Also gender ("Male" or "Female") - ONLY from the complainant's own words: what they say about themselves ("I am a woman"), their stated relation (son of / daughter of / wife of), or a gendered first-person verb in their own sentence (Hindi/Marathi "मैं गई थी" = Female, "मैं गया था" = Male); quote those words. Never from the name, the voice or anyone else's words.
+A name must be a person's name, never a relation word ("बीवी", "wife", "बेटा"). Never guess: leave out anything not said.
 Return JSON {{"complainant_details": [{{"field": "...", "value": "...", "quote": "...", "segment_id": "S1"}}]}}."""
 
 DETAILS_SCHEMA = {

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 const TOPIC: Record<string, string> = {
   time: "Time", date: "Date", place: "Place", amount: "Amount", people: "People", property: "Property",
-  vehicle: "Vehicle", phone: "Phone number", relationship: "Relationship", sequence: "Order of events", other: "Other",
+  vehicle: "Vehicle", phone: "Phone number", relationship: "Relationship", sequence: "Order of events", name: "Name", other: "Other",
 };
 
 /**

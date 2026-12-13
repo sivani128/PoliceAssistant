@@ -7,6 +7,7 @@ import { apiUrl, getToken } from "@/lib/api";
 import { PauseDetector } from "@/lib/vad";
 import { encodeWav, resample } from "@/lib/wav";
 import { cn } from "@/lib/utils";
+import type { Segment } from "@/lib/types";
 
 interface DictationResult {
   text: string;
@@ -22,10 +23,12 @@ interface DictationResult {
  * target "field": the words come back as spoken (names, addresses). Nothing is added to the transcript and
  * audio is never stored.
  */
-export function DictateButton({ complaintId, target = "statement", onText, disabled, label = "Speak", className }: {
+export function DictateButton({ complaintId, target = "statement", onText, disabled, label = "Speak", className, onSegment, compact }: {
   complaintId: string;
   target?: "statement" | "field";
   onText: (text: string) => void;
+  onSegment?: (s: Segment) => void;     // set: the answer is saved as a new conversation entry (as spoken)
+  compact?: boolean;                    // small icon-only button (story board tiles)
   disabled?: boolean;
   label?: string;
   className?: string;
@@ -38,6 +41,8 @@ export function DictateButton({ complaintId, target = "statement", onText, disab
   const vad = useRef<PauseDetector | null>(null);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
+  const onSegmentRef = useRef(onSegment);
+  onSegmentRef.current = onSegment;
 
   useEffect(() => () => teardown(), []);
 
@@ -53,15 +58,17 @@ export function DictateButton({ complaintId, target = "statement", onText, disab
     setPending((n) => n + 1);
     try {
       const fd = new FormData();
-      fd.append("file", encodeWav(resample(samples, rate)), "dictation.wav");
-      fd.append("target", target);
-      const res = await fetch(`${apiUrl()}/complaints/${complaintId}/dictate`, {
+      fd.append("file", encodeWav(resample(samples, rate)), onSegmentRef.current ? "utterance.wav" : "dictation.wav");
+      if (onSegmentRef.current) { fd.append("language", "auto"); fd.append("speaker", "conversation"); }
+      else fd.append("target", target);
+      const res = await fetch(`${apiUrl()}/complaints/${complaintId}/${onSegmentRef.current ? "segments/audio" : "dictate"}`, {
         method: "POST", headers: { Authorization: `Bearer ${getToken()}` }, body: fd,
       });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { detail?: unknown } | null;
         throw new Error(typeof body?.detail === "string" ? body.detail : "Could not transcribe that. Please say it again, or type it.");
       }
+      if (onSegmentRef.current) { onSegmentRef.current((await res.json()) as Segment); return; }
       const r = (await res.json()) as DictationResult;
       if (r.text) onTextRef.current(r.text);
       if (r.flags?.some((f) => f.severity === "blocking")) {
@@ -106,6 +113,15 @@ export function DictateButton({ complaintId, target = "statement", onText, disab
   }
 
   const busy = pending > 0;
+  if (compact) return (
+    <span className={cn("inline-flex items-center", className)} title={error ?? (listening ? "Stop" : "Speak the answer")}>
+      <button type="button" disabled={!listening && disabled} onClick={listening ? stop : start} aria-label={listening ? "Stop" : "Speak the answer"}
+              className={cn("rounded-md border p-1", listening ? "border-destructive bg-destructive text-white" : "bg-background text-muted-foreground hover:text-foreground",
+                            error && !listening && "border-destructive text-destructive")}>
+        {listening ? <Square className="h-3.5 w-3.5" /> : busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mic className="h-3.5 w-3.5" />}
+      </button>
+    </span>
+  );
   return (
     <span className={cn("inline-flex flex-col items-start gap-1", className)}>
       <Button type="button" size="sm" variant={listening ? "destructive" : "outline"}
