@@ -57,7 +57,7 @@ for r in (auth.router, voice.router, intake.router, complaints.router, transcrip
     app.include_router(r, prefix=api_prefix)
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])   # HEAD: uptime monitors (UptimeRobot) check with HEAD
 def health():
     return {"status": "ok"}
 

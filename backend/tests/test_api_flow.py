@@ -126,3 +126,8 @@ def test_change_statement_language(client):
     assert r["segments"][0]["text"].startswith("[MOCK GU TRANSLATION]")      # converted from the words as spoken
     assert r["segments"][0]["original_text"] == "मेरा फोन खो गया"
 
+
+
+def test_health_answers_head_for_uptime_monitors(client):
+    assert client.get("/health").status_code == 200
+    assert client.head("/health").status_code == 200
