@@ -53,9 +53,12 @@ def check(provider: LLMProvider, language: str, turns: list[dict]) -> tuple[list
         if aid in seen:
             continue
         seen.add(aid)
+        kind = a.get("kind") if a.get("kind") in ("conflict", "self_correction", "other_person_differs") else "conflict"
         alerts.append({"id": aid, "segment_a": ta["id"], "quote_a": qa, "segment_b": tb["id"], "quote_b": qb,
-                       "topic": a.get("topic", "other"), "kind": a.get("kind", "conflict"),
-                       "explanation": str(a.get("explanation", "")).strip(), "status": "open"})
+                       "topic": a.get("topic", "other"), "kind": kind,
+                       "explanation": str(a.get("explanation", "")).strip()[:300],
+                       "severity": a.get("severity") if a.get("severity") in ("major", "minor") else "major",
+                       "ask": str(a.get("ask", "") or "").strip()[:300], "status": "open"})
     info = {"provider": result.provider, "model": result.model, "latency_ms": result.latency_ms,
             "prompt_version": CONSISTENCY_PROMPT_VERSION}
     return alerts, info

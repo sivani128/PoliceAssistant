@@ -35,15 +35,18 @@ export function ComplaintHeader({ c, step, actions, onLanguageChanged }: {
   };
 
   return (
-    <div className="no-print mb-4 space-y-3">
+    <div className="no-print mb-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-mono text-xl font-semibold">{c.reference_no}</h1>
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Complaint reference</p>
+            <h1 className="font-mono text-2xl font-bold tracking-tight">{c.reference_no}</h1>
+          </div>
           <StatusBadge status={c.status} />
           {canChange ? (
             <label className="flex items-center gap-2 text-sm">
               <span className="text-muted-foreground">Statement language:</span>
-              <Select className="h-8 w-48" value={c.narration_language} disabled={busy} onChange={(e) => change(e.target.value)}>
+              <Select className="h-9 w-52" value={c.narration_language} disabled={busy} onChange={(e) => change(e.target.value)}>
                 {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name} — {l.native}</option>)}
               </Select>
               {busy && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}

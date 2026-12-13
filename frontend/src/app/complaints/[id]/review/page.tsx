@@ -11,6 +11,8 @@ import { ConfirmPanel } from "@/components/confirm-panel";
 import { ConsistencyPanel } from "@/components/consistency-panel";
 import { DraftEditor } from "@/components/draft-editor";
 import { MissingInfoPanel } from "@/components/missing-info-panel";
+import { OtherVoicesPanel } from "@/components/other-voices-panel";
+import { PeoplePanel } from "@/components/people-panel";
 import { Recorder } from "@/components/recorder";
 import { TranscriptPanel } from "@/components/transcript-panel";
 import { VersionHistory } from "@/components/version-history";
@@ -19,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api";
 import { langName } from "@/lib/languages";
-import type { Block, ConsistencyAlert, Draft, MissingField, Segment } from "@/lib/types";
+import type { Block, ConsistencyAlert, Draft, MissingField, OtherSpeaker, Segment } from "@/lib/types";
 import { useComplainantLanguage } from "@/lib/complainant-language";
 import { useComplaint } from "@/lib/use-complaint";
 
@@ -77,17 +79,19 @@ export default function StatementPage() {
     }
   };
 
-  const save = async (blocks: Block[], missing?: MissingField[], alerts?: ConsistencyAlert[]) => {
+  const save = async (blocks: Block[], missing?: MissingField[], alerts?: ConsistencyAlert[], others?: OtherSpeaker[]) => {
     if (!draft) return;
     const m = missing ?? draft.content.missing_fields;
     const a = alerts ?? draft.content.consistency_alerts ?? [];
-    setDraft({ ...draft, content: { ...draft.content, blocks, missing_fields: m, consistency_alerts: a } });  // optimistic
+    const o = others ?? draft.content.other_speakers ?? [];
+    setDraft({ ...draft, content: { ...draft.content, blocks, missing_fields: m, consistency_alerts: a, other_speakers: o } });  // optimistic
     setSaving(true);
     setProblem(null);
     try {
       setDraft(await api.put<Draft>(`/complaints/${id}/draft`, {
         base_version: draft.version, blocks, missing_fields: m,
         consistency_alerts: a.map((x) => ({ id: x.id, status: x.status })),
+        other_speakers: o.filter((x) => x.id).map((x) => ({ id: x.id, status: x.status })),
       }));
     } catch (e) { fail(e, draft); } finally { setSaving(false); }
   };
@@ -283,6 +287,12 @@ export default function StatementPage() {
                                   onHover={(ids) => setAlertHover(new Set(ids ?? []))}
                                   onStatus={(aid, st) => save(draft.content.blocks, undefined,
                                     (draft.content.consistency_alerts ?? []).map((a) => (a.id === aid ? { ...a, status: st } : a)))} />
+                <OtherVoicesPanel speakers={draft.content.other_speakers ?? []} unclear={draft.content.unclear_parts ?? []}
+                                  language={c.narration_language} disabled={saving}
+                                  onHover={(ids) => setAlertHover(new Set(ids ?? []))}
+                                  onStatus={(oid, st) => save(draft.content.blocks, undefined, undefined,
+                                    (draft.content.other_speakers ?? []).map((o) => (o.id === oid ? { ...o, status: st } : o)))} />
+                <PeoplePanel people={draft.content.people ?? []} language={c.narration_language} onHover={(ids) => setHover(new Set(ids ?? []))} />
               </aside>
             </div>
           )}

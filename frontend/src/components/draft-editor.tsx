@@ -74,7 +74,7 @@ function BlockCard({
 
       {editing ? (
         <div className="space-y-2">
-          <Textarea lang={language} value={text} onChange={(e) => setText(e.target.value)} rows={Math.max(3, Math.ceil(text.length / 80))} className="narrative" />
+          <Textarea lang={language} value={text} maxLength={10000} onChange={(e) => setText(e.target.value)} rows={Math.max(3, Math.ceil(text.length / 80))} className="narrative" />
           {complaintId && (
             <DictateButton complaintId={complaintId} disabled={disabled} label="Speak the correction"
                            onText={(t) => setText((v) => appendText(v, t))} />
@@ -178,7 +178,7 @@ export function DraftEditor({
       ))}
       {!hideAdd && <div className="space-y-2 rounded-lg border border-dashed p-3">
         <p className="text-xs font-medium text-muted-foreground">Add a paragraph yourself, by voice or typing (only what the complainant said)</p>
-        <Textarea lang={language} value={newText} onChange={(e) => setNewText(e.target.value)} rows={2}
+        <Textarea lang={language} value={newText} maxLength={10000} onChange={(e) => setNewText(e.target.value)} rows={2}
           placeholder="Speak or type in any language — it is converted into the statement language" />
         <div className="flex flex-wrap items-start gap-2">
           {complaintId && (

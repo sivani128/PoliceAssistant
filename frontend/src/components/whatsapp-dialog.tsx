@@ -63,14 +63,14 @@ export function WhatsAppDialog({ complaintId, phoneOnRecord }: { complaintId: st
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="wa-phone">Complainant&apos;s WhatsApp number</Label>
-            <Input id="wa-phone" inputMode="tel" placeholder="10-digit mobile number" value={phone}
+            <Input id="wa-phone" inputMode="tel" maxLength={24} placeholder="10-digit mobile number" value={phone}
                    onChange={(e) => setPhone(e.target.value)} autoComplete="off" />
             {preview && !preview.phone_on_record && <p className="text-xs text-muted-foreground">No number was recorded for this complainant. Type it here.</p>}
           </div>
           <div className="space-y-1.5">
             <Label>Message</Label>
             {preview ? (
-              <pre className="narrative max-h-56 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-sm">{preview.text}</pre>
+              <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/30 p-3 font-sans text-sm leading-relaxed">{preview.text}</pre>
             ) : !err && <p className="text-sm text-muted-foreground"><Loader2 className="inline h-4 w-4 animate-spin" /> Preparing…</p>}
             {preview?.long && <p className="text-xs text-muted-foreground">This is a long message. If WhatsApp does not show all of it, use Copy text and paste it into the chat.</p>}
           </div>

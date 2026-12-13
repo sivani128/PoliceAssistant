@@ -1,11 +1,12 @@
 "use client";
 import { useRef, useState } from "react";
-import { Check, Sparkles } from "lucide-react";
+import { Check, Sparkles, User, Users } from "lucide-react";
 import { DictateButton } from "@/components/dictate-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
+import { RELATIONS } from "@/lib/languages";
 import type { Complainant } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -23,22 +24,25 @@ export function ComplainantForm({ complaintId, initial, disabled, compact }: {
   const cRef = useRef(c);
   cRef.current = c;
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const prefilled = c.prefilled ?? {};
   const pendingCount = Object.keys(prefilled).length;
 
   const save = async (next: Complainant) => {
     setSaved("saving");
+    setSaveError(null);
     try {
       await api.put(`/complaints/${complaintId}/complainant`, next);
       setSaved("saved");
-    } catch {
+    } catch (e) {
       setSaved("error");
+      setSaveError(e instanceof ApiError ? e.message : "Could not save");
     }
   };
   // a prefilled mark stays only while the value is unchanged; editing or confirming removes it
   const clean = (next: Complainant): Complainant => {
     const p = { ...(next.prefilled ?? {}) };
-    for (const k of Object.keys(p)) if ((next as unknown as Record<string, string>)[k] !== p[k].value) delete p[k];
+    for (const k of Object.keys(p)) if (((next as unknown as Record<string, string>)[k] ?? "") !== p[k].value) delete p[k];
     return { ...next, prefilled: p };
   };
   const confirm = (k: Field) => {
@@ -59,8 +63,10 @@ export function ComplainantForm({ complaintId, initial, disabled, compact }: {
   );
   const confirmAll = () => { const next = { ...c, prefilled: {} }; setC(next); save(next); };
 
+  const MAX: Partial<Record<Field, number>> = { name: 200, relative_name: 200, victim_name: 200, address: 600, phone: 24, gender: 32 };
   const field = (k: Field) => ({
-    value: c[k],
+    value: (c[k] as string | undefined) ?? "",
+    ...(MAX[k] ? { maxLength: MAX[k] } : {}),
     disabled,
     className: cn(prefilled[k] && "border-amber-500 bg-amber-50"),
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setC(clean({ ...c, [k]: e.target.value } as Complainant)),
@@ -89,22 +95,57 @@ export function ComplainantForm({ complaintId, initial, disabled, compact }: {
         </CardTitle>
         <CardDescription>
           Filled automatically from the conversation, where possible. Type, or press Speak next to a field. Stored encrypted.
-          {saved === "saving" && " · Saving…"}{saved === "saved" && " · Saved"}{saved === "error" && " · Could not save"}
+          {saved === "saving" && " · Saving…"}{saved === "saved" && " · Saved"}
           {pendingCount > 1 && <button type="button" className="ml-2 underline" onClick={confirmAll} disabled={disabled}>All correct</button>}
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-6">
-        <div className="space-y-1 sm:col-span-3">{label("name", "Name *", "cn")}<Input id="cn" {...field("name")} />{speak("name")}</div>
-        <div className="space-y-1 sm:col-span-1">{label("relation", "Relation", "cr")}
-          <Select id="cr" {...field("relation")}>
-            <option value=""></option><option>S/o</option><option>D/o</option><option>W/o</option><option>C/o</option>
-          </Select>
+      <CardContent className="space-y-4">
+        {saved === "error" && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">Not saved — {saveError}</p>}
+        <div className="grid gap-3 sm:grid-cols-6">
+          <div className="space-y-1 sm:col-span-3">{label("name", "Complainant’s name *", "cn")}<Input id="cn" {...field("name")} />{speak("name")}</div>
+          <div className="space-y-1 sm:col-span-1">{label("age", "Age", "ca")}<Input id="ca" inputMode="numeric" maxLength={3} placeholder="years" {...field("age")} /></div>
+          <div className="space-y-1 sm:col-span-2">{label("gender", "Gender", "cg")}<Input id="cg" {...field("gender")} /></div>
+          <div className="space-y-1 sm:col-span-2">{label("relation", "Son / daughter / wife of", "cr")}
+            <Select id="cr" {...field("relation")}>
+              <option value="">—</option>
+              <option value="S/o">S/o — son of</option><option value="D/o">D/o — daughter of</option>
+              <option value="W/o">W/o — wife of</option><option value="C/o">C/o — care of</option>
+            </Select>
+          </div>
+          <div className="space-y-1 sm:col-span-4">{label("relative_name", "Name of father / husband / guardian", "crn")}<Input id="crn" {...field("relative_name")} />{speak("relative_name")}</div>
+          <div className="space-y-1 sm:col-span-2">{label("phone", "Phone (WhatsApp)", "cp")}<Input id="cp" inputMode="tel" placeholder="10-digit mobile" {...field("phone")} /></div>
+          <div className="space-y-1 sm:col-span-4">{label("address", "Address", "cad")}<Input id="cad" {...field("address")} />{speak("address")}</div>
         </div>
-        <div className="space-y-1 sm:col-span-2">{label("relative_name", "Father / husband / guardian", "crn")}<Input id="crn" {...field("relative_name")} />{speak("relative_name")}</div>
-        <div className="space-y-1 sm:col-span-1">{label("age", "Age", "ca")}<Input id="ca" inputMode="numeric" {...field("age")} /></div>
-        <div className="space-y-1 sm:col-span-1">{label("gender", "Gender", "cg")}<Input id="cg" {...field("gender")} /></div>
-        <div className="space-y-1 sm:col-span-4">{label("phone", "Phone", "cp")}<Input id="cp" inputMode="tel" {...field("phone")} /></div>
-        <div className="space-y-1 sm:col-span-6">{label("address", "Address", "cad")}<Input id="cad" {...field("address")} />{speak("address")}</div>
+
+        <fieldset className="rounded-lg border bg-muted/30 p-3">
+          <legend className="px-1 text-sm font-semibold">Complaint is for</legend>
+          <div className="flex flex-wrap items-center gap-2">
+            {([["self", "The complainant", User], ["other", "Someone else", Users]] as const).map(([v, text, Icon]) => (
+              <button key={v} type="button" disabled={disabled}
+                      onClick={() => { const next = clean({ ...c, filing_for: c.filing_for === v ? "" : v }); setC(next); void save(next); }}
+                      className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors",
+                        c.filing_for === v ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}>
+                <Icon className="h-4 w-4" /> {text}
+              </button>
+            ))}
+            {prefilled.filing_for && <span className="text-[11px] text-amber-700"><Sparkles className="inline h-3 w-3" /> from conversation: “{prefilled.filing_for.quote}”
+              <button type="button" className="ml-1 rounded border border-amber-400 px-1 hover:bg-amber-100" onClick={() => confirm("filing_for")} disabled={disabled}><Check className="inline h-3 w-3" /> correct</button></span>}
+          </div>
+          {c.filing_for === "other" && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-6">
+              <div className="space-y-1 sm:col-span-3">{label("victim_name", "Name of that person", "vn")}<Input id="vn" {...field("victim_name")} />{speak("victim_name")}</div>
+              <div className="space-y-1 sm:col-span-2">{label("victim_relation", "Their relation to the complainant", "vr")}
+                <Select id="vr" {...field("victim_relation")} onBlur={undefined}
+                        onChange={(e) => { const next = clean({ ...c, victim_relation: e.target.value }); setC(next); void save(next); }}>
+                  <option value="">—</option>
+                  {RELATIONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </Select>
+              </div>
+              <div className="space-y-1 sm:col-span-1">{label("victim_age", "Their age", "va")}<Input id="va" inputMode="numeric" maxLength={3} {...field("victim_age")} /></div>
+            </div>
+          )}
+          {!c.filing_for && <p className="mt-2 text-xs text-muted-foreground">Filled automatically when the conversation makes it clear, e.g. “my son is missing”.</p>}
+        </fieldset>
       </CardContent>
     </Card>
   );

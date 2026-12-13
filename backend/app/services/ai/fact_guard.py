@@ -136,11 +136,14 @@ def find_placeholders(text: str) -> list[str]:
 
 
 # ---------------------------------------------------------------- block checks
-def check_block(text: str, origin: str, source_texts: Iterable[str]) -> list[Flag]:
+def check_block(text: str, origin: str, source_texts: Iterable[str],
+                app_tags: Iterable[str] | None = None) -> list[Flag]:
     """Check one draft block against the transcript segments it cites.
 
     origin: "ai" (fully checked, blocking), "officer" / "officer_edited"
     (officer is the source of truth; differences are recorded as info only).
+    app_tags: exact text the app itself added, e.g. the calculated incident date " (12-12-2026)". It is checked
+    separately (DATE_CALCULATED), so it is left out of the number check here — only that exact text, nothing else.
     """
     sources = [s for s in source_texts if s]
     source_joined = "\n".join(sources)
@@ -167,6 +170,8 @@ def check_block(text: str, origin: str, source_texts: Iterable[str]) -> list[Fla
                           "remove the question or rewrite it as what she said. (If she is reporting a question someone "
                           "asked her, put it in quotation marks.)", short))
 
+    for tag in app_tags or ():
+        text_wo_placeholders = text_wo_placeholders.replace(tag, " ")
     src_numbers = extract_numbers(source_joined)
     for num in sorted(extract_numbers(text_wo_placeholders) - src_numbers):
         flags.append(Flag("UNSUPPORTED_NUMBER", sev,
@@ -213,7 +218,8 @@ def merge_acknowledgements(new_flags: list[Flag], previous: Iterable[dict]) -> l
     return new_flags
 
 
-def check_draft(blocks: list[dict], segments: dict[str, str]) -> tuple[list[dict], list[dict]]:
+def check_draft(blocks: list[dict], segments: dict[str, str],
+                app_tags: Iterable[str] | None = None) -> tuple[list[dict], list[dict]]:
     """Run block checks over a whole draft.
 
     blocks: [{id, text, source_segment_ids, origin, status, flags?}]
@@ -226,7 +232,7 @@ def check_draft(blocks: list[dict], segments: dict[str, str]) -> tuple[list[dict
         ids = [i for i in b.get("source_segment_ids", []) if i in segments]
         if b.get("status") != "removed":
             cited.update(ids)
-        flags = check_block(b.get("text", ""), b.get("origin", "ai"), [segments[i] for i in ids])
+        flags = check_block(b.get("text", ""), b.get("origin", "ai"), [segments[i] for i in ids], app_tags)
         flags = merge_acknowledgements(flags, b.get("flags", []))
         out_blocks.append({**b, "source_segment_ids": ids, "flags": [f.to_dict() for f in flags]})
 

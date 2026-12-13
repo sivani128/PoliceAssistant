@@ -1,6 +1,8 @@
 """Complaint lifecycle: ownership, encryption, gates, versions, translations, purge."""
 from __future__ import annotations
 
+import unicodedata
+
 import hashlib
 import uuid
 from datetime import datetime, timezone
@@ -125,7 +127,10 @@ def set_complainant(db: Session, c: Complaint, data: dict) -> None:
     c.complainant_enc = crypto.encrypt_json(final_dek(c), data, f"{c.id}:complainant")
 
 
-COMPLAINANT_FIELDS = ("name", "relation", "relative_name", "age", "address", "phone")
+COMPLAINANT_FIELDS = ("name", "relation", "relative_name", "age", "address", "phone", "filing_for", "victim_name",
+                      "victim_relation", "victim_age")
+_FIELD_MAX = {"name": 200, "relative_name": 200, "victim_name": 200, "address": 600, "phone": 20, "age": 3,
+              "victim_age": 3, "relation": 3, "filing_for": 5, "victim_relation": 20}
 
 
 def prefill_complainant(c: Complaint, suggestions: list[dict]) -> list[str]:
@@ -142,11 +147,13 @@ def prefill_complainant(c: Complaint, suggestions: list[dict]) -> list[str]:
     for sgg in suggestions:
         f = sgg.get("field")
         if f in COMPLAINANT_FIELDS and not str(data.get(f) or "").strip():
-            value = sgg["value"][:600]
-            if f == "age":
-                value = "".join(ch for ch in value if ch.isdigit())[:3] or value[:8]
-            if f == "phone":
-                value = value[:20]
+            value = str(sgg["value"]).strip()
+            if f in ("age", "victim_age"):
+                digits = "".join(str(unicodedata.digit(ch)) for ch in value if ch.isdigit())[:3]
+                if not digits or int(digits) > 120:
+                    continue                       # not a usable age: leave the field for the officer
+                value = digits
+            value = value[:_FIELD_MAX.get(f, 600)]
             data[f] = value
             prefilled[f] = {"value": value, "quote": sgg.get("quote", ""), "segment_id": sgg.get("segment_id")}
             filled.append(f)
@@ -185,8 +192,10 @@ def list_segments(db: Session, c: Complaint) -> list[dict]:
 
 
 def turns(db: Session, c: Complaint) -> list[dict]:
-    """Ordered conversation turns for the AI: [{id, speaker, text}] (text is in the narration language)."""
-    return [{"id": s["id"], "speaker": s["speaker"], "text": s["text"]} for s in list_segments(db, c)]
+    """Ordered conversation turns for the AI: [{id, speaker, text, said_at}] (text is in the narration language).
+    said_at (when it was recorded) lets the app turn "कल" / "2 दिन पहले" into a calendar date."""
+    return [{"id": s["id"], "speaker": s["speaker"], "text": s["text"], "said_at": s.get("created_at")}
+            for s in list_segments(db, c)]
 
 
 def convert_to_narration_language(c: Complaint, text: str, spoken_language: str,
@@ -394,7 +403,7 @@ def generate_draft(db: Session, c: Complaint, user: User, provider: LLMProvider)
     if not t:
         raise Conflict("Record or type the narration before generating a draft")
     try:
-        content, info = drafting.generate_draft(provider, c.narration_language, t)
+        content, info = drafting.generate_draft(provider, c.narration_language, t, c.incident_category)
     except drafting.DraftError as e:
         raise Unprocessable(str(e))
     prev = latest_draft(db, c)
@@ -409,7 +418,8 @@ def generate_draft(db: Session, c: Complaint, user: User, provider: LLMProvider)
 
 
 def save_officer_edit(db: Session, c: Complaint, user: User, blocks: list[dict], missing: list[dict],
-                      base_version: int, alert_statuses: dict[str, str] | None = None) -> tuple[DraftVersion, dict]:
+                      base_version: int, alert_statuses: dict[str, str] | None = None,
+                      speaker_statuses: dict[str, str] | None = None) -> tuple[DraftVersion, dict]:
     require_editable(c)
     cur = latest_draft(db, c)
     if not cur:
@@ -420,7 +430,7 @@ def save_officer_edit(db: Session, c: Complaint, user: User, blocks: list[dict],
                        {"latest_version": v.version})
     from app.services.ai.llm_base import get_llm_provider
     blocks = convert_typed_blocks(c, prev, blocks, get_llm_provider())
-    content = drafting.apply_officer_edits(prev, blocks, missing, turns(db, c), alert_statuses)
+    content = drafting.apply_officer_edits(prev, blocks, missing, turns(db, c), alert_statuses, speaker_statuses)
     prev_status = {b["id"]: b["status"] for b in prev.get("blocks", [])}
     not_ready = []
     for i, b in enumerate(content["blocks"]):
@@ -483,7 +493,8 @@ def incorporate_answers(db: Session, c: Complaint, user: User, provider: LLMProv
     v, content = cur
     t = turns(db, c)
     try:
-        new, info = drafting.incorporate(provider, c.narration_language, t, content, v.version + 1, as_addition)
+        new, info = drafting.incorporate(provider, c.narration_language, t, content, v.version + 1, as_addition,
+                                         c.incident_category)
     except drafting.DraftError as e:
         raise Unprocessable(str(e))
     new["consistency_alerts"] = _consistency(provider, c, t, content.get("consistency_alerts", []))

@@ -63,8 +63,16 @@ def test_full_lifecycle(client):
     assert client.post(f"/api/v1/complaints/{cid}/readback/start", headers=h).status_code == 409
 
     blocks = [{**b, "status": "approved"} for b in d["content"]["blocks"]]
+    # every missing detail must be dealt with by the officer before read-back; here: "not known / not applicable"
+    missing = d["content"]["missing_fields"]
+    assert missing and all(m.get("question") for m in missing if m["source"] == "ai")
     r = client.put(f"/api/v1/complaints/{cid}/draft", headers=h,
-                   json={"base_version": d["version"], "blocks": blocks, "missing_fields": d["content"]["missing_fields"]})
+                   json={"base_version": d["version"], "blocks": blocks, "missing_fields": missing})
+    assert any("Missing information" in x for x in r.json()["readiness"])
+    missing = [{**m, "status": "not_applicable"} for m in missing]
+    r = client.put(f"/api/v1/complaints/{cid}/draft", headers=h,
+                   json={"base_version": r.json()["version"], "blocks": r.json()["content"]["blocks"],
+                         "missing_fields": missing})
     assert r.status_code == 200, r.text
     assert r.json()["readiness"] == []
 

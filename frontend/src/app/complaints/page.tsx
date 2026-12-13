@@ -35,8 +35,11 @@ export default function ComplaintsPage() {
 
   return (
     <AppShell roles={["officer", "sho"]}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Complaints</h1>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Complaints</h1>
+          <p className="text-sm text-muted-foreground">Record a conversation, check the statement, read it back and print it for signature.</p>
+        </div>
         <div className="flex gap-2">
           <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-44" aria-label="Filter by status">
             <option value="">All statuses</option>
@@ -47,20 +50,25 @@ export default function ComplaintsPage() {
             <option value="purged">Draft deleted</option>
             <option value="deleted">Deleted entries</option>
           </Select>
-          <Button asChild><Link href="/complaints/new"><FilePlus2 /> New complaint</Link></Button>
+          <Button asChild variant="brand"><Link href="/complaints/new"><FilePlus2 /> New complaint</Link></Button>
         </div>
       </div>
       <Card className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="border-b bg-muted/50 text-left text-xs uppercase text-muted-foreground">
+          <thead className="border-b bg-muted/60 text-left text-[11px] uppercase tracking-wider text-muted-foreground">
             <tr><th className="p-3">Reference</th><th className="p-3">Status</th><th className="p-3">Language</th><th className="p-3">Created</th><th className="p-3">{status === "deleted" ? "Deleted" : "Finalized"}</th><th /></tr>
           </thead>
           <tbody>
             {items === null && <tr><td className="p-4 text-muted-foreground" colSpan={6}>Loading…</td></tr>}
-            {items?.length === 0 && <tr><td className="p-4 text-muted-foreground" colSpan={6}>No complaints yet.</td></tr>}
+            {items?.length === 0 && (
+              <tr><td className="p-10 text-center" colSpan={6}>
+                <p className="font-semibold">No complaints yet</p>
+                <p className="mt-1 text-sm text-muted-foreground">Start with “New complaint” when someone comes to the desk.</p>
+              </td></tr>
+            )}
             {items?.map((c) => (
-              <tr key={c.id} className="border-b last:border-0 hover:bg-muted/30">
-                <td className="p-3 font-mono">{c.reference_no}</td>
+              <tr key={c.id} className="border-b transition-colors last:border-0 hover:bg-accent/40">
+                <td className="p-3 font-mono font-semibold">{c.reference_no}</td>
                 <td className="p-3">
                   <StatusBadge status={c.status} />
                   {c.outcome && <div className="mt-1 text-xs text-muted-foreground">{OUTCOME_LABEL[c.outcome]}</div>}

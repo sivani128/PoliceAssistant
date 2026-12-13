@@ -80,6 +80,7 @@ UNKNOWN_KEYS: dict[str, str] = {
     "WITNESS": "Witness details",
     "TRANSACTION_ID": "Transaction / reference ID",
     "PHONE_NUMBER": "Phone number involved",
+    "PERSON_DESCRIPTION": "Description of the missing / affected person",
     "OTHER": "Other missing detail",
 }
 
@@ -116,3 +117,33 @@ QUESTION_STARTERS: dict[str, list[str]] = {
     "or": ["କଣ", "କେବେ", "କେଉଁଠି", "କିଏ", "କାହିଁକି", "କିପରି", "କେତେ"],
 }
 
+
+
+# Relation of the person affected to the complainant (when the complaint is made on someone else's behalf),
+# and of people involved. Canonical English values; the UI shows labels, the statement keeps the spoken words.
+RELATION_TYPES: dict[str, str] = {
+    "son": "Son", "daughter": "Daughter", "wife": "Wife", "husband": "Husband", "father": "Father",
+    "mother": "Mother", "brother": "Brother", "sister": "Sister", "grandparent": "Grandparent",
+    "grandchild": "Grandchild", "other_relative": "Other relative", "friend": "Friend", "neighbour": "Neighbour",
+    "employer": "Employer", "employee": "Employee / worker", "colleague": "Colleague", "stranger": "Stranger",
+    "unknown": "Not known", "other": "Other",
+}
+
+# Which missing details matter most for each type of matter (the officer's own reference label).
+# Anything else the AI reports as missing is shown as "useful", not "essential".
+ESSENTIAL_KEYS: dict[str, list[str]] = {
+    "": ["DATE", "TIME", "PLACE"],
+    "vehicle_theft": ["DATE", "TIME", "PLACE", "VEHICLE_NUMBER", "PROPERTY_DESCRIPTION"],
+    "theft_other": ["DATE", "TIME", "PLACE", "PROPERTY_DESCRIPTION", "AMOUNT"],
+    "cyber_fraud": ["DATE", "AMOUNT", "TRANSACTION_ID", "PHONE_NUMBER"],
+    "missing_person": ["DATE", "TIME", "PLACE", "PERSON_DESCRIPTION"],
+    "lost_article": ["DATE", "PLACE", "PROPERTY_DESCRIPTION"],
+    "hurt": ["DATE", "TIME", "PLACE", "SUSPECT_IDENTITY"],
+    "other": ["DATE", "TIME", "PLACE"],
+}
+
+INCIDENT_CATEGORY_LABELS: dict[str, str] = {
+    "vehicle_theft": "Vehicle theft", "theft_other": "Theft (other property)", "cyber_fraud": "Cyber / online fraud",
+    "missing_person": "Missing person", "lost_article": "Lost article / document",
+    "hurt": "Physical hurt / quarrel", "other": "Other",
+}

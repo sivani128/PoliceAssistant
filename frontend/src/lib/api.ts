@@ -104,7 +104,7 @@ async function request<T>(method: string, path: string, body?: unknown, init?: R
     let problems: unknown;
     try {
       const j = await res.json();
-      detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail);
+      detail = typeof j.detail === "string" ? j.detail : readableValidation(j.detail);
       problems = j.problems;
     } catch {
       /* not json */
@@ -113,6 +113,21 @@ async function request<T>(method: string, path: string, body?: unknown, init?: R
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  age: "Age", victim_age: "Age of the person", phone: "Phone", name: "Name", address: "Address",
+  victim_relation: "Relation", narration_language: "Statement language", incident_category: "Type of matter",
+};
+
+/** FastAPI validation errors as one readable sentence, e.g. "Age: must be a number from 0 to 120". */
+function readableValidation(detail: unknown): string {
+  if (!Array.isArray(detail)) return JSON.stringify(detail);
+  return detail.map((d: { loc?: unknown[]; msg?: string }) => {
+    const field = String((d.loc ?? []).slice(-1)[0] ?? "");
+    const msg = String(d.msg ?? "is not valid").replace(/^Value error, /, "");
+    return `${FIELD_NAMES[field] ?? field.replace(/_/g, " ")}: ${msg}`;
+  }).join(" · ");
 }
 
 export const api = {

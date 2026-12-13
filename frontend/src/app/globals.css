@@ -4,31 +4,38 @@
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
+    /* Colours match the pitch deck: navy #1B2A4A, saffron #E8892B, warm paper background. */
+    --background: 40 30% 97%;
+    --foreground: 222 21% 15%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 221 70% 28%;            /* deep navy */
+    --card-foreground: 222 21% 15%;
+    --primary: 221 47% 20%;            /* navy */
     --primary-foreground: 0 0% 100%;
-    --secondary: 214 32% 91%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 214 32% 94%;
-    --muted-foreground: 215 16% 40%;
-    --accent: 38 92% 94%;
-    --accent-foreground: 26 83% 25%;
-    --destructive: 0 72% 45%;
+    --secondary: 220 22% 93%;
+    --secondary-foreground: 222 21% 15%;
+    --muted: 40 22% 94%;
+    --muted-foreground: 219 12% 41%;
+    --accent: 30 90% 95%;
+    --accent-foreground: 26 70% 28%;
+    --brand: 30 80% 54%;               /* saffron */
+    --brand-foreground: 0 0% 100%;
+    --brand-soft: 30 90% 95%;
+    --destructive: 6 63% 46%;
     --destructive-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 26 83% 14%;
-    --success: 142 64% 30%;
+    --success: 146 50% 34%;
     --success-foreground: 0 0% 100%;
-    --border: 214 32% 86%;
-    --input: 214 32% 82%;
-    --ring: 221 70% 40%;
-    --radius: 0.5rem;
+    --border: 40 16% 86%;
+    --input: 40 12% 80%;
+    --ring: 221 47% 35%;
+    --radius: 0.75rem;
   }
   * { @apply border-border; }
+  html { font-family: var(--font-sans, ui-sans-serif), "Segoe UI", "Noto Sans", "Nirmala UI", system-ui, sans-serif; }
   body { @apply bg-background text-foreground antialiased; }
+  h1, h2, h3 { letter-spacing: -0.01em; }
+  ::selection { background: hsl(var(--brand) / 0.25); }
   .narrative { line-height: 1.85; font-size: 1.0625rem; }
 }
 

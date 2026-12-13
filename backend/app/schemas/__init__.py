@@ -4,9 +4,24 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+import re
+import unicodedata
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models import ComplaintStatus, DraftSource, Role
+from app.services.lexicon import INCIDENT_CATEGORY_LABELS, RELATION_TYPES, SUPPORTED_NARRATION_LANGUAGES
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _clean(v: str) -> str:
+    """Trim and drop invisible control characters (keeps every Indian script, newlines in addresses)."""
+    return _CONTROL.sub("", v or "").strip()
+
+
+def _ascii_digits(v: str) -> str:
+    return "".join(str(unicodedata.digit(ch)) if unicodedata.digit(ch, None) is not None else ch for ch in v)
 
 
 class LoginIn(BaseModel):
@@ -55,9 +70,32 @@ class ComplaintCreate(BaseModel):
     narration_language: str = Field(min_length=2, max_length=8)
     incident_category: str | None = Field(default=None, max_length=64)
 
+    @field_validator("narration_language")
+    @classmethod
+    def _lang(cls, v: str) -> str:
+        if v not in SUPPORTED_NARRATION_LANGUAGES:
+            raise ValueError("Choose one of the supported statement languages")
+        return v
+
+    @field_validator("incident_category")
+    @classmethod
+    def _cat(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return None
+        if v not in INCIDENT_CATEGORY_LABELS:
+            raise ValueError("Unknown type of matter")
+        return v
+
 
 class LanguageIn(BaseModel):
     narration_language: str = Field(min_length=2, max_length=8)
+
+    @field_validator("narration_language")
+    @classmethod
+    def _lang(cls, v: str) -> str:
+        if v not in SUPPORTED_NARRATION_LANGUAGES:
+            raise ValueError("Choose one of the supported statement languages")
+        return v
 
 
 class ComplaintSummary(BaseModel):
@@ -81,9 +119,57 @@ class Complainant(BaseModel):
     age: str = Field(default="", max_length=8)
     gender: str = Field(default="", max_length=32)
     address: str = Field(default="", max_length=600)
-    phone: str = Field(default="", max_length=20)
+    phone: str = Field(default="", max_length=24)
+    # who the complaint is for: the complainant themselves, or someone else (then: that person and their relation)
+    filing_for: Literal["", "self", "other"] = ""
+    victim_name: str = Field(default="", max_length=200)
+    victim_relation: str = Field(default="", max_length=20)
+    victim_age: str = Field(default="", max_length=8)
     # fields filled automatically from the conversation: {field: {value, quote, segment_id}}
-    prefilled: dict[str, dict] = {}
+    prefilled: dict[str, dict] = Field(default_factory=dict)
+
+    @field_validator("name", "relative_name", "gender", "address", "victim_name")
+    @classmethod
+    def _text(cls, v: str) -> str:
+        return _clean(v)
+
+    @field_validator("age", "victim_age")
+    @classmethod
+    def _age(cls, v: str) -> str:
+        v = _ascii_digits(_clean(v))
+        if not v:
+            return ""
+        if not v.isdigit() or int(v) > 120:
+            raise ValueError("Age must be a number from 0 to 120")
+        return str(int(v))
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: str) -> str:
+        v = _clean(v)
+        if not v:
+            return ""
+        if not re.fullmatch(r"\+?[\d\s\-()]+", v):
+            raise ValueError("Phone may contain only digits, spaces, dashes, brackets and a leading +")
+        n = sum(ch.isdigit() for ch in v)
+        if not 7 <= n <= 15:
+            raise ValueError("Phone number must have 7 to 15 digits")
+        return v
+
+    @field_validator("victim_relation")
+    @classmethod
+    def _rel(cls, v: str) -> str:
+        v = _clean(v)
+        if v and v not in RELATION_TYPES:
+            raise ValueError("Unknown relation")
+        return v
+
+    @field_validator("prefilled")
+    @classmethod
+    def _prefilled(cls, v: dict) -> dict:
+        if len(v) > 20:
+            raise ValueError("Too many prefilled fields")
+        return v
 
 
 class SegmentIn(BaseModel):
@@ -135,12 +221,14 @@ class Block(BaseModel):
 
 
 class MissingField(BaseModel):
-    key: str
-    label: str = ""
-    note: str = ""
-    source: str = "ai"
+    key: str = Field(max_length=40)
+    label: str = Field(default="", max_length=200)
+    note: str = Field(default="", max_length=600)
+    source: str = Field(default="ai", max_length=20)
     status: Literal["open", "resolved", "not_applicable"] = "open"
     has_placeholder: bool = False
+    question: str = Field(default="", max_length=400)            # a question the officer can ask
+    importance: Literal["essential", "useful"] = "essential"
 
 
 class ConsistencyAlert(BaseModel):
@@ -153,6 +241,8 @@ class ConsistencyAlert(BaseModel):
     kind: str = "conflict"
     explanation: str = ""
     status: Literal["open", "clarified", "not_an_issue"] = "open"
+    severity: Literal["major", "minor"] = "major"
+    ask: str = ""                                               # a neutral question to clarify
 
 
 class DraftContent(BaseModel):
@@ -166,6 +256,12 @@ class DraftContent(BaseModel):
     omitted_segments: list[dict] = []
     draft_flags: list[FlagModel] = []
     prompt_version: str | None = None
+    # incident date calculated by the app from the complainant's words ("कल" -> 12-12-2026); None if not said
+    incident_date: dict | None = None
+    people: list[dict] = []                 # people involved, with role and relation to the complainant
+    other_speakers: list[dict] = []         # words said by someone other than the complainant
+    unclear_parts: list[dict] = []          # overlapping / garbled speech
+    category: str = ""
 
 
 class DraftOut(BaseModel):
@@ -182,11 +278,17 @@ class AlertStatus(BaseModel):
     status: Literal["open", "clarified", "not_an_issue"]
 
 
+class OtherSpeakerStatus(BaseModel):
+    id: str = Field(max_length=40)
+    status: Literal["open", "confirmed", "ignored"]
+
+
 class DraftSave(BaseModel):
-    base_version: int
-    blocks: list[Block]
-    missing_fields: list[MissingField] = []
-    consistency_alerts: list[AlertStatus] = []
+    base_version: int = Field(ge=1)
+    blocks: list[Block] = Field(max_length=200)
+    missing_fields: list[MissingField] = Field(default=[], max_length=50)
+    consistency_alerts: list[AlertStatus] = Field(default=[], max_length=100)
+    other_speakers: list[OtherSpeakerStatus] = Field(default=[], max_length=100)
 
 
 
@@ -247,13 +349,13 @@ class TranslationVerify(BaseModel):
 
 class PurgeIn(BaseModel):
     reason: str = Field(min_length=5, max_length=500)
-    confirm_reference_no: str
+    confirm_reference_no: str = Field(max_length=64)
 
 
 class DeleteIn(BaseModel):
     outcome: Literal["converted", "not_converted"]
     note: str = Field(default="", max_length=300)
-    confirm_reference_no: str
+    confirm_reference_no: str = Field(max_length=64)
 
 
 class AuditOut(BaseModel):

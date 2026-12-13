@@ -35,3 +35,16 @@ export const INCIDENT_CATEGORIES = [
   { value: "hurt", label: "Physical hurt / quarrel" },
   { value: "other", label: "Other" },
 ];
+
+/** Relation of the person a complaint is made for (or a person involved) to the complainant. Same keys as the server. */
+export const RELATIONS: { value: string; label: string }[] = [
+  { value: "son", label: "Son" }, { value: "daughter", label: "Daughter" }, { value: "wife", label: "Wife" },
+  { value: "husband", label: "Husband" }, { value: "father", label: "Father" }, { value: "mother", label: "Mother" },
+  { value: "brother", label: "Brother" }, { value: "sister", label: "Sister" },
+  { value: "grandparent", label: "Grandparent" }, { value: "grandchild", label: "Grandchild" },
+  { value: "other_relative", label: "Other relative" }, { value: "friend", label: "Friend" },
+  { value: "neighbour", label: "Neighbour" }, { value: "employer", label: "Employer" },
+  { value: "employee", label: "Employee / worker" }, { value: "colleague", label: "Colleague" },
+  { value: "other", label: "Other" },
+];
+export const relationLabel = (v: string) => RELATIONS.find((r) => r.value === v)?.label ?? v;

@@ -98,7 +98,7 @@ export function TranscriptPanel({
               </div>
               {editing === s.id ? (
                 <div className="space-y-2">
-                  <Textarea lang={language} value={draft} onChange={(e) => setDraft(e.target.value)} rows={4} />
+                  <Textarea lang={language} value={draft} maxLength={5000} onChange={(e) => setDraft(e.target.value)} rows={4} />
                   <div className="flex gap-2">
                     <Button size="sm" onClick={() => saveEdit(s)} disabled={busy}>Save correction</Button>
                     <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
@@ -121,11 +121,11 @@ export function TranscriptPanel({
         <div className="space-y-2 rounded-md border border-dashed p-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Keyboard className="h-3.5 w-3.5" /> Or type it</label>
-            <Select className="h-8 w-40 text-xs" value={typedLang} onChange={(e) => setTypedLang(e.target.value)} aria-label="Typed in language">
+            <Select className="h-9 w-44 text-xs" value={typedLang} onChange={(e) => setTypedLang(e.target.value)} aria-label="Typed in language">
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>Typed in {l.name}</option>)}
             </Select>
           </div>
-          <Textarea lang={typedLang} value={typed} onChange={(e) => setTyped(e.target.value)} rows={2} />
+          <Textarea lang={typedLang} value={typed} maxLength={5000} onChange={(e) => setTyped(e.target.value)} rows={2} />
           <Button size="sm" variant="outline" onClick={addTyped} disabled={busy || !typed.trim()}>Add</Button>
         </div>
       )}

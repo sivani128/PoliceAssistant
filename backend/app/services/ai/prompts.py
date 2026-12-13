@@ -1,14 +1,21 @@
 """Versioned prompts and JSON schemas. Bump the version whenever text changes;
 the version is stored with every AI output for traceability."""
-from app.services.lexicon import UNKNOWN_KEYS
+from app.services.lexicon import RELATION_TYPES, UNKNOWN_KEYS
 
-DRAFT_PROMPT_VERSION = "draft-v4"
+DRAFT_PROMPT_VERSION = "draft-v5"
 TRANSLATE_PROMPT_VERSION = "translate-v2"
-CONSISTENCY_PROMPT_VERSION = "consistency-v2"
+CONSISTENCY_PROMPT_VERSION = "consistency-v3"
 
 CHECK_STATUSES = ["stated", "complainant_does_not_know", "not_stated", "not_applicable"]
 OMIT_REASONS = ["officer_question", "repetition", "irrelevant_chatter", "unclear_audio"]
-COMPLAINANT_FIELDS = ["name", "relation", "relative_name", "age", "address", "phone"]
+COMPLAINANT_FIELDS = ["name", "relation", "relative_name", "age", "address", "phone", "filing_for", "victim_name",
+                      "victim_relation", "victim_age"]
+PERSON_ROLES = ["victim", "suspect", "witness", "companion", "family_member", "other"]
+OTHER_SPEAKER_KINDS = ["companion", "family_member", "bystander", "unknown"]
+UNCLEAR_REASONS = ["overlapping_voices", "argument", "background_noise", "cut_off", "unclear_words"]
+WHEN_RELATIVE = ["none", "today", "yesterday", "day_before_yesterday", "days_ago", "weeks_ago", "last_weekday",
+                 "date_of_month", "other"]
+WEEKDAY_NAMES = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 DRAFT_SYSTEM = """You are a careful typist helping a police officer in India write down a citizen's complaint.
 You receive what was said as numbered turns (S1, S2, ...), already in {language_name}. Each turn has a speaker:
@@ -38,13 +45,16 @@ STRICT RULES
 8. Relative and approximate details COUNT AS STATED. Keep them exactly as said; never convert them to calendar
    dates or exact times. Examples: "कल" / "kal" (yesterday), "परसों", "आज", "last Monday", "शाम 5 से 5:30 के बीच",
    "around evening", a locality or shop name such as "Indira Nagar, Hush Puppies store".
-9. checklist: give exactly one entry for EACH of these keys: {keys}. For each key choose:
+9. checklist: give exactly one entry for EACH of these keys: {keys}. Type of matter (the officer's reference
+   label, may be "not selected"): {matter}. For each key choose:
    - "stated": the complainant said it. quote = her exact words copied from the turn; segment_id = that turn.
    - "complainant_does_not_know": she said she does not know it (e.g. "मुझे नहीं पता वो कौन था").
      quote = her exact words; segment_id = that turn.
    - "not_stated": relevant to this complaint but she has not said it. quote = "", segment_id = "".
    - "not_applicable": not relevant to this kind of complaint (e.g. VEHICLE_NUMBER when no vehicle is involved).
      quote = "", segment_id = "".
+   question: ONLY for "not_stated", one short, polite question in {language_name} the officer can ask to get it
+   (e.g. "आपकी मोटरसाइकिल का नंबर क्या है?"); otherwise "".
 10. Insert the placeholder [[UNKNOWN:KEY]] in the text ONLY for keys marked "not_stated", and only where a sentence
     needs it. Never guess a value.
 11. Every block lists the turn ids (e.g. "S1") it is based on in source_segment_ids.
@@ -56,18 +66,39 @@ STRICT RULES
     turn id. ALWAYS include the complainant's name when it is said anywhere, including as a short answer to the
     officer's question (e.g. "आपका नाम?" "सीमा शर्मा" -> name "सीमा शर्मा", quote "सीमा शर्मा"). field is one of:
     name, relation (one of "S/o", "D/o", "W/o", "C/o" — only if they named their father / husband / guardian),
-    relative_name, age, address, phone. value must be copied from the quote in the SAME script and spelling as the
-    turn text (do not transliterate or translate names). Never infer gender, age or relation from grammar or
-    context. Omit anything not said.
+    relative_name, age, address, phone; and, when the complaint is about SOMEONE ELSE (e.g. "my son is missing",
+    "my father was beaten"): filing_for ("self" or "other"), victim_name, victim_age, victim_relation (that person's
+    relation to the complainant, one of: {relations}). value must be copied from the quote in the SAME script and
+    spelling as the turn text (do not transliterate or translate names), except relation, filing_for and
+    victim_relation, which use the fixed values above. filing_for "self" when the harm or loss is the
+    complainant's own. Never infer gender, age or relation from grammar or context. Omit anything not said.
 15. needs_confirmation: details that matter but appear only in a question or are ambiguous (e.g. the question
     "क्या 7 बजे हुआ था?" with an unclear answer). detail = short English description; quote = the words from the
     turn; segment_id = that turn. Empty list if none.
+16. when: the words that say WHEN the incident happened, copied exactly ("कल शाम", "2 दिन पहले", "पिछले सोमवार",
+    "10 तारीख"), with their turn id. Do NOT calculate a calendar date; the app calculates it from the recording
+    date. relative: "today", "yesterday", "day_before_yesterday", "days_ago" (n = number of days), "weeks_ago"
+    (n = weeks), "last_weekday" (weekday in English), "date_of_month" (day; month 1-12 and year only if said, else
+    0), "other", or "none" (quote "") if nothing was said about when.
+17. people: everyone the complainant mentions who is involved (victim, suspect, witness, a person with them, family),
+    each with name (as said, or "" if not said), role, relation_to_complainant (the words as said, e.g. "मेरा भाई",
+    or ""), relation_type (one of: {relations}; "unknown" unless the words make it clear), description (as said, or
+    ""), quote (exact words) and turn id. Do not list the complainant themselves.
+18. SEVERAL VOICES: a recording may contain other people (someone who came with the complainant, relatives,
+    a bystander), interruptions, an argument, or voices speaking over each other. Write ONLY the complainant's own
+    account in the statement. Words said by another person go in other_speakers (who, relation as said, a short
+    English summary, quote, turn id, adds_new_fact = true if it gives a fact the complainant did not say) and are
+    NOT written as the complainant's facts unless the complainant clearly confirmed them. If you cannot tell who
+    said a fact, do not write it: put it in needs_confirmation. Garbled, cut-off or overlapping words go in
+    unclear_parts with the reason. Signs of another speaker: "मैं इनका भाई हूँ", "साहब, मैं बताता हूँ", talking
+    about the complainant in the third person, or contradicting and arguing.
 {extra}
 Example
 S1 (complainant): "मुझे लगता है कल लंच के बाद मेरी बाइक चोरी हो गई, शायद 3 बजे के आसपास।"
 Block: "मेरा मानना है कि कल दोपहर के भोजन के बाद मेरी मोटरसाइकिल चोरी हो गई। सही समय मुझे ज्ञात नहीं है, परंतु
 शायद लगभग 3 बजे का हो सकता है।"  source_segment_ids: ["S1"]
-checklist: DATE stated "कल" S1; TIME stated "शायद 3 बजे के आसपास" S1; PLACE not_stated; VEHICLE_NUMBER not_stated; ...
+checklist: DATE stated "कल" S1; TIME stated "शायद 3 बजे के आसपास" S1; PLACE not_stated (question "यह घटना कहाँ
+हुई?"); VEHICLE_NUMBER not_stated; ...  when: quote "कल", relative "yesterday", segment S1.
 """
 
 INCORPORATE_EXTRA = """
@@ -79,7 +110,8 @@ Do not repeat or rewrite existing paragraphs. The checklist must still cover the
 DRAFT_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["blocks", "checklist", "omitted_segments", "complainant_details", "needs_confirmation"],
+    "required": ["blocks", "checklist", "omitted_segments", "complainant_details", "needs_confirmation", "when",
+                 "people", "other_speakers", "unclear_parts"],
     "properties": {
         "blocks": {
             "type": "array",
@@ -94,11 +126,12 @@ DRAFT_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object", "additionalProperties": False,
-                "required": ["key", "status", "quote", "segment_id"],
+                "required": ["key", "status", "quote", "segment_id", "question"],
                 "properties": {"key": {"type": "string", "enum": list(UNKNOWN_KEYS)},
                                "status": {"type": "string", "enum": CHECK_STATUSES},
                                "quote": {"type": "string"},
-                               "segment_id": {"type": "string"}},
+                               "segment_id": {"type": "string"},
+                               "question": {"type": "string"}},
             },
         },
         "omitted_segments": {
@@ -125,6 +158,45 @@ DRAFT_SCHEMA = {
                 "type": "object", "additionalProperties": False, "required": ["detail", "quote", "segment_id"],
                 "properties": {"detail": {"type": "string"}, "quote": {"type": "string"},
                                "segment_id": {"type": "string"}},
+            },
+        },
+        "when": {
+            "type": "object", "additionalProperties": False,
+            "required": ["quote", "segment_id", "relative", "n", "weekday", "day", "month", "year"],
+            "properties": {"quote": {"type": "string"}, "segment_id": {"type": "string"},
+                           "relative": {"type": "string", "enum": WHEN_RELATIVE}, "n": {"type": "integer"},
+                           "weekday": {"type": "string", "enum": WEEKDAY_NAMES}, "day": {"type": "integer"},
+                           "month": {"type": "integer"}, "year": {"type": "integer"}},
+        },
+        "people": {
+            "type": "array",
+            "items": {
+                "type": "object", "additionalProperties": False,
+                "required": ["name", "role", "relation_to_complainant", "relation_type", "description", "quote",
+                             "segment_id"],
+                "properties": {"name": {"type": "string"}, "role": {"type": "string", "enum": PERSON_ROLES},
+                               "relation_to_complainant": {"type": "string"},
+                               "relation_type": {"type": "string", "enum": list(RELATION_TYPES)},
+                               "description": {"type": "string"}, "quote": {"type": "string"},
+                               "segment_id": {"type": "string"}},
+            },
+        },
+        "other_speakers": {
+            "type": "array",
+            "items": {
+                "type": "object", "additionalProperties": False,
+                "required": ["who", "relation", "summary", "quote", "segment_id", "adds_new_fact"],
+                "properties": {"who": {"type": "string", "enum": OTHER_SPEAKER_KINDS}, "relation": {"type": "string"},
+                               "summary": {"type": "string"}, "quote": {"type": "string"},
+                               "segment_id": {"type": "string"}, "adds_new_fact": {"type": "boolean"}},
+            },
+        },
+        "unclear_parts": {
+            "type": "array",
+            "items": {
+                "type": "object", "additionalProperties": False, "required": ["quote", "segment_id", "reason"],
+                "properties": {"quote": {"type": "string"}, "segment_id": {"type": "string"},
+                               "reason": {"type": "string", "enum": UNCLEAR_REASONS}},
             },
         },
     },
@@ -159,7 +231,11 @@ numbers, order of events, or descriptions of people or property. Compare her nar
 officer's questions, and different parts of the same narration with each other.
 Do NOT report: extra detail that does not conflict, stated uncertainty or a range ("5 or 5:30", "between 5 and 5:30"),
 anything the officer said, or different wording with the same meaning.
-If she explicitly corrected herself, report it with kind "self_correction"; otherwise kind "conflict".
+If she explicitly corrected herself, report it with kind "self_correction". If someone who came with her says
+something different from what she said (e.g. a relative gives another time), report it with kind
+"other_person_differs" (quote_a = her words, quote_b = theirs). Otherwise kind "conflict".
+severity: "major" when it changes a key fact (date, time, place, amount, who did it, what was taken); else "minor".
+ask: one short, neutral question in {language_name} the officer can ask to clarify (never suggest an answer).
 quote_a and quote_b must be copied EXACTLY from her statements (a few words each), never from a question. They may come from the
 same turn. explanation: one short, neutral English sentence, e.g. "Time given as 5 pm earlier and 7 pm later."
 Return {{"alerts": []}} when there are none. Do not invent differences.
@@ -172,14 +248,17 @@ CONSISTENCY_SCHEMA = {
             "type": "array",
             "items": {
                 "type": "object", "additionalProperties": False,
-                "required": ["segment_a", "quote_a", "segment_b", "quote_b", "topic", "kind", "explanation"],
+                "required": ["segment_a", "quote_a", "segment_b", "quote_b", "topic", "kind", "explanation",
+                             "severity", "ask"],
                 "properties": {
                     "segment_a": {"type": "string"}, "quote_a": {"type": "string"},
                     "segment_b": {"type": "string"}, "quote_b": {"type": "string"},
                     "topic": {"type": "string", "enum": ["time", "date", "place", "amount", "people", "property",
-                                                         "sequence", "other"]},
-                    "kind": {"type": "string", "enum": ["conflict", "self_correction"]},
+                                                         "vehicle", "phone", "relationship", "sequence", "other"]},
+                    "kind": {"type": "string", "enum": ["conflict", "self_correction", "other_person_differs"]},
                     "explanation": {"type": "string"},
+                    "severity": {"type": "string", "enum": ["major", "minor"]},
+                    "ask": {"type": "string"},
                 },
             },
         },

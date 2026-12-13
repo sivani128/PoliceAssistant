@@ -14,22 +14,35 @@ class _ChatJSONProvider:
         self._client = client
         self.model = model
 
+    def _extra(self, task: str) -> dict:
+        """Provider-specific request options (none by default)."""
+        return {}
+
+    def _create(self, task: str, **kw):
+        extra = self._extra(task)
+        if not extra:
+            return self._client.chat.completions.create(**kw)
+        try:
+            return self._client.chat.completions.create(**kw, extra_body=extra)
+        except Exception as e:                  # option not accepted: same request without it
+            if getattr(e, "status_code", None) != 400:
+                raise
+            return self._client.chat.completions.create(**kw)
+
     def complete_json(self, *, system: str, user: str, schema: dict, schema_name: str, task: str) -> LLMResult:
         t0 = time.monotonic()
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         try:
-            resp = self._client.chat.completions.create(
-                model=self.model, temperature=0, messages=messages,
-                response_format={"type": "json_schema",
-                                 "json_schema": {"name": schema_name, "schema": schema, "strict": True}},
-            )
+            resp = self._create(task, model=self.model, temperature=0, messages=messages,
+                                response_format={"type": "json_schema",
+                                                 "json_schema": {"name": schema_name, "schema": schema, "strict": True}})
         except Exception as e:  # some OpenAI-compatible models only support plain JSON mode
             if getattr(e, "status_code", None) != 400:
                 raise
             messages[0]["content"] = (system + "\n\nReturn ONLY a JSON object that matches this JSON schema:\n"
                                       + json.dumps(schema))
-            resp = self._client.chat.completions.create(
-                model=self.model, temperature=0, messages=messages, response_format={"type": "json_object"})
+            resp = self._create(task, model=self.model, temperature=0, messages=messages,
+                                response_format={"type": "json_object"})
         content = resp.choices[0].message.content or "{}"
         return LLMResult(data=json.loads(content), provider=self.name, model=self.model,
                          latency_ms=int((time.monotonic() - t0) * 1000))
@@ -63,6 +76,14 @@ class AzureOpenAIProvider(_ChatJSONProvider):
 class GroqProvider(_ChatJSONProvider):
     """Free tier, no card needed. Use only with test data: narration leaves your infrastructure."""
     name = "groq"
+    # gpt-oss thinks before answering; its thinking counts against the free per-minute token limit. Drafting gets
+    # medium effort (careful reading of the conversation); conversion, checks and labels get low effort.
+    EFFORT = {"draft": "medium"}
+
+    def _extra(self, task: str) -> dict:
+        if "gpt-oss" not in self.model:
+            return {}
+        return {"reasoning_effort": self.EFFORT.get(task, "low"), "include_reasoning": False}
 
     @classmethod
     def from_settings(cls, s, model: str | None = None):

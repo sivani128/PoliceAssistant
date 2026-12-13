@@ -25,8 +25,9 @@ def _fmt(dt: datetime | None) -> str:
 
 
 def render_html(doc: ExportDoc) -> str:
+    from app.services.lexicon import RELATION_TYPES
     return _env.get_template("complaint.html").render(
-        doc=doc, fmt=_fmt, lang_name=SUPPORTED_NARRATION_LANGUAGES.get(doc.narration_language, doc.narration_language))
+        doc=doc, fmt=_fmt, relation_label=lambda k: RELATION_TYPES.get(k, k).lower(), lang_name=SUPPORTED_NARRATION_LANGUAGES.get(doc.narration_language, doc.narration_language))
 
 
 def render_pdf(doc: ExportDoc) -> bytes:

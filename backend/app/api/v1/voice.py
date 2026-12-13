@@ -27,7 +27,7 @@ async def enrol(request: Request, file: UploadFile = File(...), consent: bool = 
                 user: User = Depends(content_user), db: Session = Depends(get_db)):
     if not consent:
         raise HTTPException(422, "Your consent is required to store a voiceprint")
-    data = await file.read()
+    data = await file.read(2_500_001)
     if len(data) > 2_500_000:
         raise HTTPException(422, "Recording too large")
     await run_in_threadpool(voiceprint.enrol, db, user, data)

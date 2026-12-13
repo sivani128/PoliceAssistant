@@ -38,6 +38,11 @@
       {% if doc.complainant.get('age') %}, Age {{ doc.complainant.get('age') }}{% endif %}</td></tr>
     <tr><td class="k">Address</td><td>{{ doc.complainant.get('address','') }}</td></tr>
     <tr><td class="k">Phone</td><td>{{ doc.complainant.get('phone','') }}</td></tr>
+    {% if doc.complainant.get('filing_for') == 'other' %}
+    <tr><td class="k">Complaint made for</td><td>{{ doc.complainant.get('victim_name','') or 'Another person' }}
+      {% if doc.complainant.get('victim_relation') %} ({{ relation_label(doc.complainant.get('victim_relation')) }} of the complainant){% endif %}
+      {% if doc.complainant.get('victim_age') %}, Age {{ doc.complainant.get('victim_age') }}{% endif %}</td></tr>
+    {% endif %}
     <tr><td class="k">Narrated in</td><td>{{ lang_name }}</td></tr>
     <tr><td class="k">This copy</td><td>{{ s.label }}</td></tr>
     <tr><td class="k">Recorded by</td><td>{{ doc.officer_rank or '' }} {{ doc.officer_name }} {% if doc.officer_badge %}({{ doc.officer_badge }}){% endif %}</td></tr>

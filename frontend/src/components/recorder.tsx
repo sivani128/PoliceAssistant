@@ -215,7 +215,7 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
         {onComplainantLanguageChange && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>Complainant’s language:</span>
-            <Select aria-label="Complainant’s language" className="h-8 w-48 text-xs" value={complainantLanguage}
+            <Select aria-label="Complainant’s language" className="h-9 w-52 text-xs" value={complainantLanguage}
                     disabled={active} onChange={(e) => onComplainantLanguageChange(e.target.value)}>
               <option value="">Not sure — detect</option>
               {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}

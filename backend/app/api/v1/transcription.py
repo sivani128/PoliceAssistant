@@ -40,7 +40,7 @@ from app.services import voiceprint
 from app.services.ai import fact_guard as fg
 from app.services.speech import speaker as spk
 from app.services.speech.stt_base import get_stt_provider
-from app.services.speech.wav import InvalidAudio, inspect_wav
+from app.services.speech.wav import InvalidAudio, inspect_wav, read_limited
 
 router = APIRouter(prefix="/complaints", tags=["speech"])
 
@@ -177,7 +177,12 @@ async def upload_utterance(cid: uuid.UUID, request: Request, file: UploadFile = 
                            speaker: str = Form("conversation"), language: str = Form(""),
                            fallback: str = Form(""), user: User = Depends(content_user)):
     """Non-WebSocket fallback: upload one WAV utterance (always starts a new turn)."""
-    data = await file.read()
+    try:
+        data = await read_limited(file, get_settings().max_utterance_bytes)
+    except InvalidAudio as e:
+        raise HTTPException(422, str(e))
+    if language not in ("", "auto") and language not in SUPPORTED_NARRATION_LANGUAGES:
+        language = "auto"
     try:
         seg = await run_in_threadpool(_transcribe_and_store, cid, user.id, data, client_ip(request), None,
                                       speaker if speaker in ("complainant", "officer", "conversation") else "conversation",
@@ -193,7 +198,10 @@ async def upload_utterance(cid: uuid.UUID, request: Request, file: UploadFile = 
 async def dictate(cid: uuid.UUID, request: Request, file: UploadFile = File(...), target: str = Form("statement"),
                   user: User = Depends(content_user)):
     """Speak a correction: returns the text to put into an edit box. Audio is not stored."""
-    data = await file.read()
+    try:
+        data = await read_limited(file, get_settings().max_utterance_bytes)
+    except InvalidAudio as e:
+        raise HTTPException(422, str(e))
     try:
         return await run_in_threadpool(_dictate, cid, user.id, data, client_ip(request),
                                        target if target in ("statement", "field") else "statement")

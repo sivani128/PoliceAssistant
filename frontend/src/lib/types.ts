@@ -22,15 +22,36 @@ export interface Block {
 export interface MissingField {
   key: string; label: string; note: string; source: string;
   status: "open" | "resolved" | "not_applicable"; has_placeholder: boolean;
+  question?: string;                       // a question the officer can ask (statement language)
+  importance?: "essential" | "useful";     // by type of matter
 }
 export type Speaker = "complainant" | "officer" | "conversation";
 export interface ChecklistItem {
   key: string; label: string; status: "stated" | "complainant_does_not_know" | "not_stated" | "not_applicable";
-  quote: string; segment_id: string | null; verified: boolean;
+  quote: string; segment_id: string | null; verified: boolean; question?: string;
 }
 export interface ConsistencyAlert {
   id: string; segment_a: string; quote_a: string; segment_b: string; quote_b: string; topic: string;
-  kind: "conflict" | "self_correction"; explanation: string; status: "open" | "clarified" | "not_an_issue";
+  kind: "conflict" | "self_correction" | "other_person_differs"; explanation: string;
+  status: "open" | "clarified" | "not_an_issue"; severity?: "major" | "minor"; ask?: string;
+}
+/** Incident date calculated by the app from the complainant's words and the recording date. */
+export interface IncidentDate {
+  quote: string; words: string; date: string; display: string; weekday: string; recorded_on: string;
+  approximate: boolean; source: "rule" | "ai"; basis: string; segment_id: string | null;
+}
+export interface Person {
+  name: string; role: "victim" | "suspect" | "witness" | "companion" | "family_member" | "other";
+  relation_to_complainant: string; relation_type: string; relation_label: string; description: string;
+  quote: string; segment_id: string | null;
+}
+export interface OtherSpeaker {
+  id: string; who: "companion" | "family_member" | "bystander" | "unknown"; relation: string; summary: string;
+  quote: string; segment_id: string | null; adds_new_fact: boolean; status: "open" | "confirmed" | "ignored";
+}
+export interface UnclearPart {
+  quote: string; segment_id: string | null;
+  reason: "overlapping_voices" | "argument" | "background_noise" | "cut_off" | "unclear_words";
 }
 export interface DraftContent {
   blocks: Block[]; missing_fields: MissingField[]; checklist: ChecklistItem[]; consistency_alerts: ConsistencyAlert[];
@@ -39,6 +60,8 @@ export interface DraftContent {
   pending_addition_turns?: string[];
   omitted_segments: { segment_id: string; reason: string }[];
   draft_flags: Flag[]; prompt_version: string | null;
+  incident_date?: IncidentDate | null; people?: Person[]; other_speakers?: OtherSpeaker[];
+  unclear_parts?: UnclearPart[]; category?: string;
 }
 export interface Draft {
   version: number; source: string; created_at: string; content: DraftContent; readiness: string[];
@@ -52,6 +75,7 @@ export interface Segment {
 export interface Complainant {
   name: string; relation: "" | "S/o" | "D/o" | "W/o" | "C/o"; relative_name: string; age: string;
   gender: string; address: string; phone: string;
+  filing_for?: "" | "self" | "other"; victim_name?: string; victim_relation?: string; victim_age?: string;
   prefilled?: Record<string, { value: string; quote: string; segment_id: string | null }>;
 }
 export interface ComplaintSummary {

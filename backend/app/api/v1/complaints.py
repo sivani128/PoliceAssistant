@@ -145,7 +145,8 @@ def save_draft(cid: uuid.UUID, body: DraftSave, request: Request, user: User = D
     svc.require_owner(user, c)
     v, content = svc.save_officer_edit(db, c, user, [b.model_dump() for b in body.blocks],
                                        [m.model_dump() for m in body.missing_fields], body.base_version,
-                                       {a.id: a.status for a in body.consistency_alerts})
+                                       {a.id: a.status for a in body.consistency_alerts},
+                                       {o.id: o.status for o in body.other_speakers})
     acks = sum(1 for b in content["blocks"] for f in b["flags"] if f.get("acknowledged"))
     approved = sum(1 for b in content["blocks"] if b["status"] == "approved")
     audit.record(db, user, "draft.officer_save", "complaint", c.id,

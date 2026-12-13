@@ -73,9 +73,38 @@ The Docker image already includes them.
 ## How it works for the officer
 
 1. **Record** — choose the statement language, press Start, let the complainant talk (any language, mixed is fine), press Stop. No speaker selection.
+   For a complainant who cannot read, the New complaint page has voice buttons: the complainant says one sentence (or just the language's name) and their language is selected; they say what happened and a type of matter is suggested for the officer to confirm. The chosen language can be played aloud to confirm.
 2. **Statement** — a first-person statement in the chosen language is prepared automatically. Complainant details are prefilled from the conversation for the officer to confirm. The right-hand panel shows **missing crucial information (red)**, **crucial information identified (green)**, points to confirm, and **differing statements** (where the complainant contradicted herself).
 3. **Add more details** — record again as many times as needed. Only the complainant's answers become sentences; the officer's questions never enter the complaint. Submit or discard each addition.
 4. Read back, sign physically, export PDF / DOCX / CCTNS-ready JSON, send the complainant a copy on WhatsApp (opens WhatsApp with the message filled in; the officer presses Send, with the complainant's consent), then delete the working draft.
+
+## What the statement page shows
+
+- **Date of incident, calculated by code.** “कल”, “परसों”, “2 दिन पहले”, “last Monday”, “10 तारीख” (in any supported
+  language) become a calendar date counted from the day the words were recorded (India time). The words stay as
+  said, the date is added in brackets — `कल (12-12-2026)` — and flagged *Date calculated: confirm with the
+  complainant*. Future or impossible dates are never written.
+- **Complaint is for** the complainant or **someone else** (e.g. “my son is missing”), with that person's name,
+  relation and age — filled from the conversation, shown on the PDF, Word and CCTNS exports.
+- **People involved** — victim, suspect, witness, family — with their relation to the complainant, each backed by
+  the complainant's own words.
+- **Missing crucial information** — essential details for the type of matter first, each with a question the
+  officer can read out or play aloud. Only essential gaps hold up read-back.
+- **Differing statements** — key-fact differences first, with a neutral question to clarify; also when someone who
+  came with the complainant says something different.
+- **Other voices** — words said by someone else in the room, an argument, or overlapping / garbled speech are kept
+  out of the statement and listed; a new fact from another person must be confirmed with the complainant or marked
+  “not used” before read-back.
+
+## Testing
+
+```
+cd backend && pytest -q                         # 80 unit + end-to-end tests (SQLite, offline AI)
+python tests/blackbox_api.py                    # 66 black-box checks against a running API (http://127.0.0.1:8000)
+cd ../frontend && python tests/e2e_ui.py        # 22 browser checks: a whole complaint in Chrome (needs Playwright)
+```
+The black-box suites cover sign-in, permissions, every validation rule (age, phone, relation, languages, lengths,
+file uploads), the full flow to finalize, exports, WhatsApp, voice help, deletion and the audit log.
 
 ## What enforces "never invent facts"
 

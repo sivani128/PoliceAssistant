@@ -120,7 +120,10 @@ def test_incorporate_adds_only_new_answers():
     assert drafting.new_turn_ids(content, TURNS) == ["b", "c"]
     updated, info = drafting.incorporate(MockLLMProvider(), "hi", TURNS, content, 2)
     texts = [b["text"] for b in updated["blocks"]]
-    assert texts[0] == TURNS[0]["text"] and TURNS[2]["text"] in texts and len(texts) == 2
+    import re
+    # the app adds the calculated date after "कल"; otherwise the paragraph is the complainant's words
+    assert re.sub(r" \(\d{2}-\d{2}-\d{4}\)", "", texts[0]) == TURNS[0]["text"] and "(" in texts[0]
+    assert TURNS[2]["text"] in texts and len(texts) == 2
     assert info["incorporated_turns"] == 2
     assert drafting.new_turn_ids(updated, TURNS) == []
 

@@ -2,6 +2,8 @@
 font (w:cs) so Devanagari, Bengali, Tamil etc. render with an Indic-capable font."""
 from __future__ import annotations
 
+from app.services.lexicon import RELATION_TYPES
+
 import io
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -61,6 +63,12 @@ def render_docx(doc: ExportDoc) -> bytes:
                                                  f", Age {c['age']}" if c.get("age") else ""] if x)),
             ("Address", c.get("address", "")),
             ("Phone", c.get("phone", "")),
+            *([("Complaint made for", " ".join(x for x in [
+                c.get("victim_name", ""),
+                f"({RELATION_TYPES.get(c.get('victim_relation', ''), '').lower()} of the complainant)"
+                if c.get("victim_relation") else "",
+                f", Age {c['victim_age']}" if c.get("victim_age") else ""] if x) or "Another person")]
+              if c.get("filing_for") == "other" else []),
             ("Narrated in", lang_name),
             ("This copy", s.label),
             ("Recorded by", f"{doc.officer_rank or ''} {doc.officer_name} {f'({doc.officer_badge})' if doc.officer_badge else ''}".strip()),

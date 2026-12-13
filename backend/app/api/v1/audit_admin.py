@@ -32,7 +32,7 @@ def query(resource_id: str | None = None, action: str | None = None, actor_id: u
         q = q.where(AuditLog.actor_id == actor_id)
     if since:
         q = q.where(AuditLog.ts >= since)
-    rows = list(db.execute(q.order_by(AuditLog.id.desc()).limit(min(limit, 1000))).scalars())
+    rows = list(db.execute(q.order_by(AuditLog.id.desc()).limit(max(1, min(limit, 1000)))).scalars())
     audit.record(db, user, "audit.query", "audit", None, {"results": len(rows)}, client_ip(request))
     return rows
 
