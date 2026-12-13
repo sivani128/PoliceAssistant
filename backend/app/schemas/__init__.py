@@ -88,6 +88,21 @@ class ComplaintCreate(BaseModel):
         return v
 
 
+class RegistrationIn(BaseModel):
+    """Type of matter. The place and time of registration are not editable."""
+    model_config = ConfigDict(extra="forbid")
+    incident_category: str | None = Field(default=None, max_length=64)
+
+    @field_validator("incident_category")
+    @classmethod
+    def _cat(cls, v: str | None) -> str | None:
+        if v in (None, ""):
+            return None
+        if v not in INCIDENT_CATEGORY_LABELS:
+            raise ValueError("Unknown type of matter")
+        return v
+
+
 class LanguageIn(BaseModel):
     narration_language: str = Field(min_length=2, max_length=8)
 
@@ -108,6 +123,8 @@ class ComplaintSummary(BaseModel):
     incident_category: str | None
     language_auto: bool = False
     detected_language: str | None = None      # auto mode: shown at the top for the officer to confirm
+    registered_place: str | None = None
+    registered_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
     finalized_at: datetime | None

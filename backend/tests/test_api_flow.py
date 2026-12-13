@@ -363,3 +363,19 @@ def test_english_copy_never_shows_urdu_or_hindi():
 
     out, _ = tr.turns_to_english(Bad(), [{"id": "a", "speaker": "conversation", "text": "मेरा बेटा"}], "hi")
     assert out[0]["text"] == "" and out[0]["flags"][0]["code"] == "NOT_CONVERTED"   # flagged, never shown as English
+
+
+def test_registration_place_and_time_fixed_and_category_settable(client):
+    officer_headers = login(client, "off")
+    r = client.post("/api/v1/complaints", json={}, headers=officer_headers)
+    assert r.status_code == 201
+    c = r.json()
+    assert c["registered_place"] and c["registered_at"]
+    cid = c["id"]
+    r = client.patch(f"/api/v1/complaints/{cid}/registration", json={"incident_category": "cyber_fraud"}, headers=officer_headers)
+    assert r.status_code == 200 and r.json()["incident_category"] == "cyber_fraud"
+    assert r.json()["registered_place"] == c["registered_place"] and r.json()["registered_at"].rstrip("Z")[:19] == c["registered_at"].rstrip("Z")[:19]
+    r = client.patch(f"/api/v1/complaints/{cid}/registration", json={"registered_place": "elsewhere"}, headers=officer_headers)
+    assert r.status_code == 422                     # place and time cannot be changed
+    r = client.patch(f"/api/v1/complaints/{cid}/registration", json={"incident_category": "nonsense"}, headers=officer_headers)
+    assert r.status_code == 422

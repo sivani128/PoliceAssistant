@@ -80,7 +80,7 @@ export function ComplainantForm({ complaintId, initial, disabled, compact, open 
   // filled from the conversation: amber field with a small check inside it; hover shows the words heard
   const tick = (k: Field, inSelect = false) => prefilled[k] && (
     <button type="button" disabled={disabled} onClick={() => confirm(k)} aria-label="Mark as correct"
-            title={`Correct? Heard: “${prefilled[k].quote}”`}
+            title={prefilled[k].segment_id === "voice" ? "Correct? Guessed from the complainant’s voice" : `Correct? Heard: “${prefilled[k].quote}”`}
             className={cn("absolute top-1/2 -translate-y-1/2 rounded-md border border-amber-400 bg-white p-1 text-amber-700 hover:bg-amber-100",
                           inSelect ? "right-8" : "right-1.5")}>
       <Check className="h-3.5 w-3.5" />
@@ -110,14 +110,6 @@ export function ComplainantForm({ complaintId, initial, disabled, compact, open 
           <div className="space-y-1 sm:col-span-3">{label("name", "Complainant’s name *", "cn")}{box("name", <Input id="cn" {...field("name")} />)}{speak("name")}</div>
           <div className="space-y-1 sm:col-span-1">{label("age", "Age", "ca")}{box("age", <Input id="ca" inputMode="numeric" maxLength={3} placeholder="years" {...field("age")} />)}</div>
           <div className="space-y-1 sm:col-span-2">{label("gender", "Gender", "cg")}{box("gender", <Input id="cg" {...field("gender")} />)}</div>
-          <div className="space-y-1 sm:col-span-3">{label("relation", "Son / daughter / wife of", "cr")}
-            {box("relation", <Select id="cr" {...field("relation")}>
-              <option value="">—</option>
-              <option value="S/o">S/o — son of</option><option value="D/o">D/o — daughter of</option>
-              <option value="W/o">W/o — wife of</option><option value="C/o">C/o — care of</option>
-            </Select>, true)}
-          </div>
-          <div className="space-y-1 sm:col-span-3">{label("relative_name", "Name of father / husband / guardian", "crn")}{box("relative_name", <Input id="crn" {...field("relative_name")} />)}{speak("relative_name")}</div>
           <div className="space-y-1 sm:col-span-2">{label("phone", "Phone (WhatsApp)", "cp")}{box("phone", <Input id="cp" inputMode="tel" placeholder="10-digit mobile" {...field("phone")} />)}</div>
           <div className="space-y-1 sm:col-span-4">{label("address", "Address", "cad")}{box("address", <Input id="cad" {...field("address")} />)}{speak("address")}</div>
         </div>

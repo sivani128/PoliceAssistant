@@ -58,9 +58,10 @@ def render_docx(doc: ExportDoc) -> bytes:
 
         rows = [
             ("Reference No. (not an FIR No.)", doc.reference_no),
-            ("Complainant", " ".join(x for x in [c.get("name", ""), (f"— {c.get('relation', 'S/o / D/o / W/o')} "
-                                                  f"{c['relative_name']}") if c.get("relative_name") else "",
-                                                 f", Age {c['age']}" if c.get("age") else ""] if x)),
+            ("Registered at", f"{doc.registered_place or doc.station_name}, {_fmt(doc.registered_at or doc.created_at)}"),
+            *([("Type of matter", doc.category)] if doc.category else []),
+            ("Complainant", " ".join(x for x in [c.get("name", ""), f", Age {c['age']}" if c.get("age") else "",
+                                                 f", {c['gender']}" if c.get("gender") else ""] if x)),
             ("Address", c.get("address", "")),
             ("Phone", c.get("phone", "")),
             *([("Complaint made for", " ".join(x for x in [

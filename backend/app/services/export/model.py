@@ -38,5 +38,8 @@ class ExportDoc:
     finalized_at: datetime | None
     sha256: str | None
     sections: list[ExportSection] = field(default_factory=list)
+    registered_place: str | None = None         # set when the complaint was started; cannot be changed
+    registered_at: datetime | None = None
+    category: str | None = None                 # type of matter, as a label
     disclaimer_en: str = DISCLAIMER_EN
     disclaimer_hi: str = DISCLAIMER_HI

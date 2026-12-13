@@ -6,6 +6,7 @@ import { Loader2, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { ComplaintHeader } from "@/components/complaint-header";
 import { Recorder } from "@/components/recorder";
+import { CategorySelect, RegistrationInfo } from "@/components/registration-info";
 import { StoryBoard } from "@/components/story-board";
 import { TranscriptPanel } from "@/components/transcript-panel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -80,6 +81,10 @@ export default function RecordPage() {
               </div>
             </div>
           )}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
+            <CategorySelect complaintId={id} value={c.incident_category} />
+            <RegistrationInfo c={c} />
+          </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-4">
               <Recorder complaintId={id} language={c.narration_language} onSegment={upsert} onStopped={prepareStatement}

@@ -33,9 +33,11 @@
   <div class="muted">{{ doc.station_name }} ({{ doc.station_code }}), {{ doc.district }}, {{ doc.state }}</div>
   <table class="meta">
     <tr><td class="k">Reference No. (not an FIR No.)</td><td>{{ doc.reference_no }}</td></tr>
+    <tr><td class="k">Registered at</td><td>{{ doc.registered_place or doc.station_name }}, {{ fmt(doc.registered_at or doc.created_at) }}</td></tr>
+    {% if doc.category %}<tr><td class="k">Type of matter</td><td>{{ doc.category }}</td></tr>{% endif %}
     <tr><td class="k">Complainant</td><td>{{ doc.complainant.get('name','') }}
-      {% if doc.complainant.get('relative_name') %} — {{ doc.complainant.get('relation','S/o / D/o / W/o') }} {{ doc.complainant.get('relative_name') }}{% endif %}
-      {% if doc.complainant.get('age') %}, Age {{ doc.complainant.get('age') }}{% endif %}</td></tr>
+      {% if doc.complainant.get('age') %}, Age {{ doc.complainant.get('age') }}{% endif %}
+      {% if doc.complainant.get('gender') %}, {{ doc.complainant.get('gender') }}{% endif %}</td></tr>
     <tr><td class="k">Address</td><td>{{ doc.complainant.get('address','') }}</td></tr>
     <tr><td class="k">Phone</td><td>{{ doc.complainant.get('phone','') }}</td></tr>
     {% if doc.complainant.get('filing_for') == 'other' %}

@@ -39,7 +39,8 @@ export default function PrintPage() {
             <table className="my-3 w-full border-collapse text-[10pt]">
               <tbody>
                 {[["Reference No. (not an FIR No.)", c.reference_no],
-                  ["Complainant", [p.name, p.relative_name && `— ${p.relation || "S/o / D/o / W/o"} ${p.relative_name}`, p.age && `, Age ${p.age}`].filter(Boolean).join(" ")],
+                  ["Registered at", `${c.registered_place || "Police station"}, ${fmtDateTime(c.registered_at || c.created_at)}`],
+                  ["Complainant", [p.name, p.age && `, Age ${p.age}`, p.gender && `, ${p.gender}`].filter(Boolean).join(" ")],
                   ["Address", p.address], ["Phone", p.phone], ["Narrated in", langName(c.narration_language)],
                   ["This copy", s.label], ["Finalised on", fmtDateTime(c.finalized_at)]].map(([k, v]) => (
                   <tr key={k}><td className="w-1/3 border border-gray-500 bg-gray-100 px-2 py-1">{k}</td><td className="border border-gray-500 px-2 py-1">{v}</td></tr>

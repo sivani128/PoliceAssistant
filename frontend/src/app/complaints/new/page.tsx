@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app-shell";
 import { ComplainantForm } from "@/components/complainant-form";
 import { LanguageBar } from "@/components/language-bar";
 import { Recorder } from "@/components/recorder";
+import { RegistrationInfo } from "@/components/registration-info";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -45,6 +46,19 @@ export default function NewComplaintPage() {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(fillFromConversation, 2500);    // fill as the answers come in
   };
+  // gender guessed from the complainant's voice: only into an empty field, marked for the officer to confirm
+  const cRef = useRef(c);
+  cRef.current = c;
+  const onVoiceGender = async (g: string) => {
+    const cur = cRef.current;
+    if (!cur || (cur.complainant.gender ?? "").trim()) return;
+    const next = { ...cur.complainant, gender: g,
+                   prefilled: { ...(cur.complainant.prefilled ?? {}), gender: { value: g, quote: "", segment_id: "voice" } } };
+    try {
+      await api.put(`/complaints/${cur.id}/complainant`, next);
+      setC((prev) => (prev ? { ...prev, complainant: next } : prev));
+    } catch { /* the officer can type it */ }
+  };
   const reload = async () => { if (c) setC(await api.get<ComplaintDetail>(`/complaints/${c.id}`)); };
 
   return (
@@ -54,6 +68,7 @@ export default function NewComplaintPage() {
           <h1 className="text-2xl font-bold">New complaint</h1>
           {c && <span className="font-mono text-sm text-muted-foreground">{c.reference_no}</span>}
         </div>
+        {c && <RegistrationInfo c={c} />}
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         {!c && !error && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Starting…</p>}
         {c && (
@@ -63,7 +78,7 @@ export default function NewComplaintPage() {
             )}
             <Recorder complaintId={c.id} language={c.narration_language} onSegment={onSegment}
                       onStopped={() => { if (timer.current) clearTimeout(timer.current); void fillFromConversation(); }}
-                      title="Ask for the basic details" />
+                      onVoiceGender={onVoiceGender} title="Ask for the basic details" />
             {filling && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Filling in the details…</p>}
             <ComplainantForm key={JSON.stringify(c.complainant)} complaintId={c.id} initial={c.complainant} />
             <Button size="lg" variant="brand" className="w-full" onClick={() => router.push(`/complaints/${c.id}/record`)}>

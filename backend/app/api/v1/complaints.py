@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.rbac import client_ip, content_user
 from app.db.session import get_db
 from app.models import ComplaintStatus, DraftVersion, User
-from app.schemas import (Complainant, ComplaintCreate, ComplaintDetail, ComplaintSummary, ConsistencyOut, DeleteIn,
+from app.schemas import (RegistrationIn, Complainant, ComplaintCreate, ComplaintDetail, ComplaintSummary, ConsistencyOut, DeleteIn,
                          DraftOut, DraftSave, FinalizeIn, LanguageIn, SegmentEdit, SpeakerEdit, PurgeIn, ReadbackOut, Segment, SegmentIn, VersionSummary)
 from app.services import audit
 from app.services import complaint_service as svc
@@ -55,6 +55,18 @@ def create_complaint(body: ComplaintCreate, request: Request, user: User = Depen
 def get_complaint(cid: uuid.UUID, request: Request, user: User = Depends(content_user), db: Session = Depends(get_db)):
     c = svc.get_for_user(db, user, cid)
     audit.record(db, user, "complaint.view", "complaint", c.id, {}, client_ip(request))
+    return detail(db, c)
+
+
+@router.patch("/{cid}/registration", response_model=ComplaintDetail)
+def patch_registration(cid: uuid.UUID, body: RegistrationIn, request: Request, user: User = Depends(content_user),
+                       db: Session = Depends(get_db)):
+    """Type of matter. (Place and time of registration are set at the start and cannot be changed.)"""
+    c = svc.get_for_user(db, user, cid, lock=True)
+    svc.require_owner(user, c)
+    fields = body.model_dump(include=body.model_fields_set)
+    svc.update_registration(c, fields)
+    audit.record(db, user, "complaint.registration", "complaint", c.id, {"fields": sorted(fields)}, client_ip(request))
     return detail(db, c)
 
 

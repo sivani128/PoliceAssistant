@@ -89,6 +89,9 @@ class Complaint(Base):
                                                     default=ComplaintStatus.recording)
     narration_language: Mapped[str] = mapped_column(String(8))
     incident_category: Mapped[str | None] = mapped_column(String(64))
+    # where and when the complaint was registered (defaults: the station, the time the complaint was started)
+    registered_place: Mapped[str | None] = mapped_column(String(300))
+    registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # statement language not chosen yet: detected from the conversation when the statement is prepared
     language_auto: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     language_votes: Mapped[dict | None] = mapped_column(JSONType)       # characters heard per language (auto mode)

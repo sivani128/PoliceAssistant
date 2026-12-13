@@ -10,6 +10,7 @@ import { api, apiUrl, getToken, wsUrl } from "@/lib/api";
 import { LANGUAGES, langName } from "@/lib/languages";
 import type { Segment } from "@/lib/types";
 import { PauseDetector } from "@/lib/vad";
+import { genderFromPitch, medianPitch } from "@/lib/pitch";
 import { encodeWav, resample } from "@/lib/wav";
 import { cn } from "@/lib/utils";
 import { VoiceLanes, type Utterance, type Who } from "@/components/voice-lanes";
@@ -22,7 +23,8 @@ type State = "idle" | "connecting" | "recording" | "paused" | "stopping";
  * speech in any language comes back converted into the complaint's language. Audio is never stored.
  */
 export function Recorder({ complaintId, language, onSegment, onStopped, onRecordingChange, title = "Listen", description, disabled,
-  complainantLanguage = "", onComplainantLanguageChange }: {
+  complainantLanguage = "", onComplainantLanguageChange, onVoiceGender }: {
+  onVoiceGender?: (gender: string) => void;      // a guess from the complainant's voice pitch, for the officer to confirm
   complaintId: string; language: string; onSegment: (s: Segment) => void;
   complainantLanguage?: string;                   // the complainant's language: a hint when detection is unsure
   onComplainantLanguageChange?: (code: string) => void;
@@ -53,14 +55,31 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
   const stream = useRef<MediaStream | null>(null);
   const vad = useRef<PauseDetector | null>(null);
   const meter = useRef({ level: 0, speaking: false });
+  // Pause only stops listening: the microphone and audio engine keep running, because a suspended audio engine
+  // can come back silent on some computers (speech then is never heard after Resume).
+  const pausedRef = useRef(false);
   // voice lanes: each utterance's words (the growth of its transcript entry) and who most likely said them
   const [utterances, setUtterances] = useState<Utterance[]>([]);
   const seenText = useRef(new Map<string, string>());
   const recent = useRef<string[]>([]);
-  const onSegmentRef = useRef((s: Segment) => { onSegment(s); laneFor(s); });
-  onSegmentRef.current = (s: Segment) => { onSegment(s); laneFor(s); };
+  const onSegmentRef = useRef((s: Segment, pitch?: number | null) => { onSegment(s); laneFor(s, pitch); });
+  onSegmentRef.current = (s: Segment, pitch?: number | null) => { onSegment(s); laneFor(s, pitch); };
+  // voice pitch of each utterance sent, in order (the server answers in order); the complainant's ones suggest gender
+  const pitchQueue = useRef<(number | null)[]>([]);
+  const complainantPitch = useRef<number[]>([]);
+  const voiceGender = useRef<string | null>(null);
+  const onVoiceGenderRef = useRef(onVoiceGender);
+  onVoiceGenderRef.current = onVoiceGender;
+  function notePitch(who: Who, pitch: number | null | undefined) {
+    if (who !== "complainant" || !pitch || !onVoiceGenderRef.current) return;
+    complainantPitch.current.push(pitch);
+    if (complainantPitch.current.length < 2) return;
+    const s = [...complainantPitch.current].sort((a, b) => a - b);
+    const g = genderFromPitch(s[Math.floor(s.length / 2)]);
+    if (g && g !== voiceGender.current) { voiceGender.current = g; onVoiceGenderRef.current(g); }
+  }
 
-  function laneFor(seg: Segment) {
+  function laneFor(seg: Segment, pitch?: number | null) {
     const before = seenText.current.get(seg.id) ?? "";
     seenText.current.set(seg.id, seg.text);
     const text = (seg.text.startsWith(before) ? seg.text.slice(before.length) : seg.text).trim();
@@ -70,7 +89,7 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     const context = recent.current.slice(-3);
     recent.current.push(text);
     api.post<{ who: Who; sure: boolean }>(`/complaints/${complaintId}/who-spoke`, { text, before: context })
-      .then((r) => setUtterances((u) => u.map((x) => (x.id === id ? { ...x, who: r.who, sure: r.sure } : x))))
+      .then((r) => { notePitch(r.who, pitch); setUtterances((u) => u.map((x) => (x.id === id ? { ...x, who: r.who, sure: r.sure } : x))); })
       .catch(() => setUtterances((u) => u.filter((x) => x.id !== id)));
   }
   const onStoppedRef = useRef(onStopped);
@@ -96,6 +115,15 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
 
   useEffect(() => () => teardown(), []);
 
+  // keep the live connection open through long pauses (proxies close quiet connections)
+  useEffect(() => {
+    if (state !== "recording" && state !== "paused") return;
+    const t = setInterval(() => {
+      if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ type: "ping" }));
+    }, 20000);
+    return () => clearInterval(t);
+  }, [state]);
+
   function teardown() {
     stream.current?.getTracks().forEach((t) => t.stop());
     ctx.current?.close().catch(() => {});
@@ -111,7 +139,7 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     }
   };
 
-  async function uploadFallback(blob: Blob) {
+  async function uploadFallback(blob: Blob, pitch: number | null) {
     const fd = new FormData();
     fd.append("file", blob, "utterance.wav");
     fd.append("speaker", "conversation");
@@ -120,16 +148,18 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     const res = await fetch(`${apiUrl()}/complaints/${complaintId}/segments/audio`, {
       method: "POST", headers: { Authorization: `Bearer ${getToken()}` }, body: fd,
     });
-    if (res.ok) onSegmentRef.current(await res.json());
+    if (res.ok) onSegmentRef.current(await res.json(), pitch);
     else setError("Some speech could not be transcribed. Ask for it to be repeated, or type it.");
   }
 
   function sendUtterance(samples: Float32Array, rate: number) {
-    const blob = encodeWav(resample(samples, rate));
+    const pcm = resample(samples, rate);
+    const blob = encodeWav(pcm);
+    const pitch = onVoiceGenderRef.current ? medianPitch(pcm) : null;
     changePending(1);
     const sock = ws.current;
-    if (sock && sock.readyState === WebSocket.OPEN) blob.arrayBuffer().then((buf) => sock.send(buf));
-    else uploadFallback(blob).finally(() => changePending(-1));
+    if (sock && sock.readyState === WebSocket.OPEN) { pitchQueue.current.push(pitch); blob.arrayBuffer().then((buf) => sock.send(buf)); }
+    else uploadFallback(blob, pitch).finally(() => changePending(-1));
   }
 
   async function startAudio() {
@@ -146,7 +176,7 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
         onUtterance: (samples) => sendUtterance(samples, ac.sampleRate),
         onState: (st) => { meter.current = { level: st.level, speaking: st.speaking }; },
       });
-      node.port.onmessage = (e: MessageEvent<Float32Array>) => vad.current?.push(e.data);
+      node.port.onmessage = (e: MessageEvent<Float32Array>) => { if (!pausedRef.current) vad.current?.push(e.data); };
       src.connect(node);
       stream.current = s;
       ctx.current = ac;
@@ -164,23 +194,33 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     setError(null);
     setUtterances([]);
     recent.current = [];
+    pausedRef.current = false;
     setState("connecting");
+    openSocket(false);
+  }
+
+  // reconnect: the recording carries on; until the new connection is ready, speech is uploaded directly
+  function openSocket(reconnect: boolean) {
+    pitchQueue.current = [];                        // answers on the old connection will not come
     const sock = new WebSocket(`${wsUrl()}/complaints/${complaintId}/transcribe`);
     sock.binaryType = "arraybuffer";
     ws.current = sock;
     sock.onopen = () => sock.send(JSON.stringify({ type: "auth", token: getToken() }));
     sock.onmessage = (ev) => {
       const m = JSON.parse(ev.data as string);
-      if (m.type === "ready") { sendTurn(); startAudio(); }
-      else if (m.type === "segment") { onSegmentRef.current(m.segment as Segment); changePending(-1); }
-      else if (m.type === "empty") changePending(-1);
-      else if (m.type === "error") { setError(m.message); changePending(-1); }
+      if (m.type === "ready") { sendTurn(); if (!reconnect) startAudio(); }
+      else if (m.type === "segment") { onSegmentRef.current(m.segment as Segment, pitchQueue.current.shift()); changePending(-1); }
+      else if (m.type === "empty") { pitchQueue.current.shift(); changePending(-1); }
+      else if (m.type === "error") { pitchQueue.current.shift(); setError(m.message); changePending(-1); }
     };
     sock.onclose = (ev) => {
+      if (ws.current !== sock) return;              // an older connection, already replaced
       if (ev.code === 4401 || ev.code === 4403) setError("Not allowed to record for this complaint.");
       const s = stateRef.current;
-      if (s === "recording" || s === "paused") setError("Connection lost. New speech will be uploaded directly.");
-      else { teardown(); setState("idle"); }
+      if ((s === "recording" || s === "paused") && ev.code !== 4401 && ev.code !== 4403) {
+        if (!reconnect) openSocket(true);             // one quiet reconnect; speech meanwhile goes by direct upload
+        else setError("Connection lost. New speech will be uploaded directly.");
+      } else { teardown(); setState("idle"); }
       pendingRef.current = 0;
       setPendingState(0);
       maybeFireStopped();
@@ -193,8 +233,23 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     if (stateRef.current === "recording" || stateRef.current === "paused") { vad.current?.flush(); sendTurn(); }
   }
 
-  function pause() { vad.current?.flush(); ctx.current?.suspend(); setState("paused"); }
-  function resume() { ctx.current?.resume(); setState("recording"); }
+  function pause() { vad.current?.flush(); pausedRef.current = true; setState("paused"); }
+
+  async function resume() {
+    vad.current?.reset();
+    pausedRef.current = false;
+    setError(null);
+    const track = stream.current?.getAudioTracks()[0];
+    if (!track || track.readyState === "ended" || !ctx.current || ctx.current.state === "closed") {
+      teardown();                                     // the microphone was lost (unplugged, taken by another app)
+      await startAudio();
+      if (stateRef.current === "idle") return;      // the microphone could not be restarted: startAudio showed why
+    } else if (ctx.current.state !== "running") {
+      await ctx.current.resume().catch(() => {});
+    }
+    if (ws.current?.readyState !== WebSocket.OPEN && ws.current?.readyState !== WebSocket.CONNECTING) openSocket(true);
+    setState("recording");
+  }
 
   function stop() {
     vad.current?.flush();

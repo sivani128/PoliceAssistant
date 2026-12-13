@@ -83,7 +83,9 @@ export interface ComplaintSummary {
   id: string; reference_no: string; status: ComplaintStatus; narration_language: string;
   language_auto?: boolean;                 // true until the statement language is detected from the conversation
   detected_language?: string | null;       // auto mode: language identified so far, for the officer to confirm
-  incident_category: string | null; created_at: string; updated_at: string; finalized_at: string | null;
+  incident_category: string | null; created_at: string;
+  updated_at: string; finalized_at: string | null;
+  registered_place?: string | null; registered_at?: string | null;   // set when started; cannot be changed
   outcome: ComplaintOutcome | null; deleted_at: string | null;
 }
 export interface ComplaintDetail extends ComplaintSummary {

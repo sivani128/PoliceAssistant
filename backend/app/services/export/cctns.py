@@ -22,7 +22,10 @@ def build_bridge(doc: ExportDoc, complaint_id: str) -> dict:
         "police_station": {"code": doc.station_code, "name": doc.station_name, "district": doc.district,
                            "state": doc.state},
         "recording_officer": {"name": doc.officer_name, "rank": doc.officer_rank, "badge_no": doc.officer_badge},
-        "complainant": {k: c.get(k) for k in ("name", "relation", "relative_name", "age", "gender", "address", "phone")},
+        "complainant": {k: c.get(k) for k in ("name", "age", "gender", "address", "phone")},
+        "registration": {"place": doc.registered_place or doc.station_name,
+                         "registered_at": (doc.registered_at or doc.created_at).isoformat(),
+                         "type_of_matter": doc.category},
         "complaint_for": ({"filing_for": "other", "name": c.get("victim_name") or None,
                            "relation_to_complainant": c.get("victim_relation") or None,
                            "age": c.get("victim_age") or None}

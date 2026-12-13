@@ -97,6 +97,17 @@ export class PauseDetector {
     this.uttMs = 0;
   }
 
+  /** Start fresh after a pause: drop any half-heard audio but keep the learned noise level. */
+  reset() {
+    this.pending = [];
+    this.preRoll = [];
+    this.current = [];
+    this.speaking = false;
+    this.speechMs = 0;
+    this.silenceRun = 0;
+    this.uttMs = 0;
+  }
+
   /** Force-close the current utterance (Stop / Pause pressed). */
   flush() {
     if (this.speaking) this.endUtterance();

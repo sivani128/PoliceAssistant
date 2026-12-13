@@ -21,7 +21,7 @@ from app.services.ai import fact_guard as fg
 from app.services.ai import translation as tr
 from app.services.ai.llm_base import LLMProvider
 from app.services.export.model import ExportDoc, ExportSection
-from app.services.lexicon import SUPPORTED_NARRATION_LANGUAGES, TRANSLATION_TARGETS
+from app.services.lexicon import INCIDENT_CATEGORY_LABELS, SUPPORTED_NARRATION_LANGUAGES, TRANSLATION_TARGETS
 
 EDITABLE = {ComplaintStatus.recording, ComplaintStatus.review, ComplaintStatus.read_back}
 
@@ -117,11 +117,20 @@ def create(db: Session, officer: User, language: str, category: str | None) -> C
     kp = key_provider()
     c = Complaint(id=cid, reference_no=_next_reference(db, station), station_id=station.id, officer_id=officer.id,
                   narration_language=language, incident_category=category, language_auto=auto, language_votes={} if auto else None,
+                  registered_place=f"{station.name}, {station.district}"[:300], registered_at=datetime.now(timezone.utc),
                   wrapped_working_dek=kp.wrap(crypto.new_dek(), f"{cid}:working"),
                   wrapped_final_dek=kp.wrap(crypto.new_dek(), f"{cid}:final"))
     db.add(c)
     db.flush()
     return c
+
+
+def update_registration(c: Complaint, fields: dict) -> None:
+    """Type of matter (set by the officer). The place and time of registration are fixed when the complaint is
+    started and cannot be changed."""
+    require_editable(c)
+    if "incident_category" in fields:
+        c.incident_category = fields["incident_category"] or None
 
 
 # ------------------------------------------------------------------ complainant
@@ -149,7 +158,9 @@ def prefill_complainant(c: Complaint, suggestions: list[dict]) -> list[str]:
     filled = []
     for sgg in suggestions:
         f = sgg.get("field")
-        if f in COMPLAINANT_FIELDS and not str(data.get(f) or "").strip():
+        voice_guess = (f == "gender" and (prefilled.get(f) or {}).get("segment_id") == "voice"
+                       and (prefilled.get(f) or {}).get("value") == data.get(f))   # the complainant's own words win
+        if f in COMPLAINANT_FIELDS and (not str(data.get(f) or "").strip() or voice_guess):
             value = str(sgg["value"]).strip()
             if f in ("age", "victim_age"):
                 digits = "".join(str(unicodedata.digit(ch)) for ch in value if ch.isdigit())[:3]
@@ -727,6 +738,8 @@ def build_export(db: Session, c: Complaint, include_unverified: bool = False) ->
                      district=station.district, state=station.state, officer_name=officer.full_name,
                      officer_rank=officer.rank, officer_badge=officer.badge_no, complainant=get_complainant(c),
                      narration_language=c.narration_language, created_at=c.created_at,
+                     registered_place=c.registered_place, registered_at=c.registered_at or c.created_at,
+                     category=INCIDENT_CATEGORY_LABELS.get(c.incident_category or "") or None,
                      readback_at=c.readback_confirmed_at, finalized_at=c.finalized_at, sha256=c.final_text_sha256,
                      sections=sections)
 
