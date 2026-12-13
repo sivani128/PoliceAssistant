@@ -96,6 +96,11 @@ def verify_checklist(items: list[dict], alias_to_id: dict, turns: list[dict]) ->
     return out
 
 
+import re as _re
+_AGE_WORDS = _re.compile(r"(साल|वर्ष|बरस|उम्र|उमर|वय|वर्षे|years?|yrs|age|বছর|বয়স|ਸਾਲ|ਉਮਰ|વર્ષ|ઉંમર|ବର୍ଷ|ବୟସ|வயது|ஆண்டு|సంవత్సరాలు|వయస్సు|"
+                        r"ವರ್ಷ|ವಯಸ್ಸು|വയസ്സ്|വർഷം)", _re.I)
+
+
 def verify_complainant_details(items: list[dict], alias_to_id: dict, turns: list[dict]) -> list[dict]:
     """Keep a detail only if her quoted words are in the transcript and the value comes from that quote."""
     text_of = {t["id"]: t["text"] for t in turns if t["speaker"] in STATEMENT_SPEAKERS}
@@ -119,10 +124,17 @@ def verify_complainant_details(items: list[dict], alias_to_id: dict, turns: list
         elif field == "victim_relation":
             if value not in RELATION_TYPES or value == "unknown":
                 continue
-        elif not (fg.quote_in(value, quote) or (sid in text_of and fg.quote_in(value, text_of[sid]))):
-            continue                       # value must be copied from the complainant's words, not inferred
+        exact = field in ("relation", "filing_for", "victim_relation") or fg.quote_in(value, quote) or (
+            sid in text_of and fg.quote_in(value, text_of[sid]))
+        # An age said in words ("बयालीस साल") cannot match the digits "42": accept it only when the quote is clearly
+        # about age, and mark it for the officer to check. Any other value must be copied from her words.
+        spoken_age = (field in ("age", "victim_age") and value.isdigit() and 0 < int(value) <= 120
+                      and _AGE_WORDS.search(quote) is not None)
+        if not (exact or spoken_age):
+            continue
         seen.add(field)
-        out.append({"field": field, "value": value, "quote": quote, "segment_id": sid if sid in text_of else None})
+        out.append({"field": field, "value": value, "quote": quote, "segment_id": sid if sid in text_of else None,
+                    **({} if exact else {"check": True})})
     if "relation" in seen and "relative_name" not in seen:
         out = [d for d in out if d["field"] != "relation"]
     # details about another person mean the complaint is on their behalf, even if "filing_for" was not given

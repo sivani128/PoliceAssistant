@@ -108,7 +108,10 @@ def get_llm_provider(light: bool = False) -> LLMProvider:
         from app.services.ai.openai_provider import GroqProvider
         small = [GroqProvider.from_settings(s, m) for m in (x.strip() for x in s.groq_fallback_models.split(","))
                  if m and m != s.groq_model]
-        chain = (small + chain) if light else (chain + small)
+        if light and small:
+            # live helpers never fall back to the main model, so they cannot use up the quota the statement needs
+            return FallbackLLMProvider(small, max_wait=0)
+        chain = chain + small
     fb = s.llm_fallback_provider
     if fb != "none" and fb != s.llm_provider and s.has_stt_key(fb):
         chain.append(_single_provider(s, fb))

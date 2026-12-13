@@ -230,3 +230,20 @@ def test_story_board_drops_words_never_said():
     out = {s["key"]: s for s in storyboard.build(P(), [{"id": "a", "speaker": "conversation",
                                                         "text": "Sir, my phone was stolen yesterday.", "said_at": None}], "en")}
     assert out["what"]["value"] == "Phone stolen" and out["where"]["value"] == ""      # invented place is dropped
+
+
+
+def test_statement_english_check_copy(client):
+    h = login(client, "off")
+    c = client.post("/api/v1/complaints", json={"narration_language": "hi"}, headers=h).json()
+    client.post(f"/api/v1/complaints/{c['id']}/segments", headers=h,
+                json={"text": "मेरा बेटा सोनू 2 दिन पहले बाज़ार के पास से लापता है।", "language": "hi"})
+    empty = client.post(f"/api/v1/complaints/{c['id']}/statement/english", headers=h).json()
+    assert empty["blocks"] == []                                     # no statement yet
+    d = client.post(f"/api/v1/complaints/{c['id']}/draft/generate", headers=h).json()
+    r = client.post(f"/api/v1/complaints/{c['id']}/statement/english", headers=h).json()
+    assert [b["id"] for b in r["blocks"]] == [b["id"] for b in d["content"]["blocks"]]
+    assert all(b["text"].startswith("[MOCK EN]") for b in r["blocks"])
+    after = client.get(f"/api/v1/complaints/{c['id']}", headers=h).json()["draft"]["content"]["blocks"]
+    assert [b["text"] for b in after] == [b["text"] for b in d["content"]["blocks"]]     # statement unchanged
+    assert client.post(f"/api/v1/complaints/{c['id']}/statement/english", headers=login(client, "off2")).status_code == 403

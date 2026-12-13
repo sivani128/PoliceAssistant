@@ -77,4 +77,4 @@ def test_light_tasks_try_the_small_model_first(monkeypatch):
     monkeypatch.setattr(openai_provider.GroqProvider, "from_settings",
                         classmethod(lambda cls, st, model=None: SimpleNamespace(model=model or st.groq_model, name="groq")))
     assert [p.model for p in llm_base.get_llm_provider().providers] == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
-    assert [p.model for p in llm_base.get_llm_provider(light=True).providers] == ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+    assert [p.model for p in llm_base.get_llm_provider(light=True).providers] == ["openai/gpt-oss-20b"]   # never the main model

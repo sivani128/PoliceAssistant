@@ -14,6 +14,7 @@ import { ApiError, api } from "@/lib/api";
 import { langBcp47, langName } from "@/lib/languages";
 import type { ComplaintDetail, ReadbackOut } from "@/lib/types";
 import { useComplaint } from "@/lib/use-complaint";
+import { EnglishCheck, useStatementEnglish } from "@/components/statement-english";
 
 export default function ReadbackPage() {
   const { id } = useParams<{ id: string }>();
@@ -28,6 +29,8 @@ export default function ReadbackPage() {
   const [voice, setVoice] = useState<SpeechSynthesisVoice | null>(null);
   const [busy, setBusy] = useState(false);
   const started = useRef(false);
+  const liveBlocks = (c?.draft?.content.blocks ?? []).filter((b) => b.status !== "removed");
+  const english = useStatementEnglish(id, liveBlocks, c?.narration_language ?? "en");
 
   useEffect(() => {
     if (!c || started.current) return;
@@ -102,7 +105,14 @@ export default function ReadbackPage() {
             </CardHeader>
             <CardContent>
               <div lang={c.narration_language} className="narrative space-y-4" style={{ fontSize: `${size}rem` }}>
-                {text.split("\n\n").map((p, i) => <p key={i}>{p}</p>)}
+                {text.split("\n\n").map((p, i, all) => (
+                  <div key={i}>
+                    <p>{p}</p>
+                    {all.length === liveBlocks.length && (
+                      <div style={{ fontSize: "1rem" }}><EnglishCheck line={english.lines[liveBlocks[i].id]} busy={english.busy} /></div>
+                    )}
+                  </div>
+                ))}
               </div>
             </CardContent>
           </Card>

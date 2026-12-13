@@ -90,6 +90,8 @@ async def main():
         ok(await pg.get_by_text("Missing crucial information").count() > 0, "missing information panel is shown")
         ok(await pg.get_by_text("Ask:").count() > 0, "missing details come with a question to ask")
         await pg.screenshot(path=f"{SHOTS}-2-review.png", full_page=True)
+        await pg.wait_for_selector("[data-testid=english-check] p[lang=en]", timeout=20000)
+        ok(await pg.locator("[data-testid=english-check] p[lang=en]").count() >= 2, "every statement paragraph has an English check copy")
 
         # Full conversation: original-language and English tabs
         await pg.get_by_role("button", name="Full conversation").click()

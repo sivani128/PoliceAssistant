@@ -61,7 +61,8 @@ class Settings(BaseSettings):
     # same key (comma-separated; empty = none), then LLM_FALLBACK_PROVIDER if its key is set.
     groq_fallback_models: str = "openai/gpt-oss-20b"
     llm_fallback_provider: Literal["openai", "azure", "groq", "none"] = "none"
-    llm_retry_max_wait_seconds: int = 20
+    llm_retry_max_wait_seconds: int = 40
+    groq_draft_effort: Literal["low", "medium", "high"] = "low"   # medium = more careful, needs a paid plan
 
     # Automatic speaker detection (officer voiceprint). Disabled if the model file is absent.
     speaker_model_path: str = "/models/voxceleb_resnet34_LM.onnx"

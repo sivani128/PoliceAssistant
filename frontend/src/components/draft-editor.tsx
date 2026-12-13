@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DictateButton, appendText } from "@/components/dictate-button";
 import { FlagList } from "@/components/flag-list";
 import { PlaceholderText } from "@/components/placeholder-text";
+import { EnglishCheck, type EnglishLine } from "@/components/statement-english";
 import { NOT_KNOWN_PHRASE } from "@/lib/languages";
 import type { Block, Flag, Segment } from "@/lib/types";
 import { cn, placeholderLabel } from "@/lib/utils";
@@ -26,10 +27,10 @@ export function blockProblems(b: Block): string[] {
 const ORIGIN_LABEL: Record<Block["origin"], string> = { ai: "AI draft", officer_edited: "Edited by officer", officer: "Added by officer" };
 
 function BlockCard({
-  block, index, total, segSeq, language, disabled, onChange, onMove, onHover, complaintId,
+  block, index, total, segSeq, language, disabled, onChange, onMove, onHover, complaintId, english, englishBusy,
 }: {
   block: Block; index: number; total: number; segSeq: Map<string, number>; language: string; disabled?: boolean;
-  complaintId?: string;
+  complaintId?: string; english?: EnglishLine; englishBusy?: boolean;
   onChange: (b: Block) => void; onMove: (dir: -1 | 1) => void; onHover: (ids: string[] | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -86,7 +87,10 @@ function BlockCard({
           </div>
         </div>
       ) : (
-        <p lang={language} className={cn("narrative whitespace-pre-wrap", removed && "line-through")}><PlaceholderText text={block.text} /></p>
+        <>
+          <p lang={language} className={cn("narrative whitespace-pre-wrap", removed && "line-through")}><PlaceholderText text={block.text} /></p>
+          {!removed && <EnglishCheck line={english} busy={englishBusy && !english} />}
+        </>
       )}
 
       {!removed && !editing && placeholders.length > 0 && (
@@ -148,11 +152,12 @@ function BlockCard({
 }
 
 export function DraftEditor({
-  blocks, segments, language, disabled, onChange, onHover, hideAdd, complaintId,
+  blocks, segments, language, disabled, onChange, onHover, hideAdd, complaintId, english, englishBusy,
 }: {
   blocks: Block[]; segments: Segment[]; language: string; disabled?: boolean;
   onChange: (blocks: Block[]) => void; onHover: (ids: string[] | null) => void; hideAdd?: boolean;
   complaintId?: string;
+  english?: Record<string, EnglishLine>; englishBusy?: boolean;   // English check copy under each paragraph
 }) {
   const [newText, setNewText] = useState("");
   const segSeq = new Map(segments.map((s) => [s.id, s.seq]));
@@ -174,7 +179,7 @@ export function DraftEditor({
       {blocks.map((b, i) => (
         <BlockCard key={`${b.id}-${b.text.length}-${b.status}`} block={b} index={i} total={blocks.length} segSeq={segSeq}
                    language={language} disabled={disabled} onChange={(nb) => update(i, nb)} onMove={(d) => move(i, d)} onHover={onHover}
-                   complaintId={complaintId} />
+                   complaintId={complaintId} english={english?.[b.id]} englishBusy={englishBusy} />
       ))}
       {!hideAdd && <div className="space-y-2 rounded-lg border border-dashed p-3">
         <p className="text-xs font-medium text-muted-foreground">Add a paragraph yourself, by voice or typing (only what the complainant said)</p>

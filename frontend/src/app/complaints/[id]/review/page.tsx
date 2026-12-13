@@ -12,6 +12,7 @@ import { ConsistencyPanel } from "@/components/consistency-panel";
 import { DraftEditor } from "@/components/draft-editor";
 import { EnglishConversation } from "@/components/english-conversation";
 import { StoryBoard } from "@/components/story-board";
+import { useStatementEnglish } from "@/components/statement-english";
 import { MissingInfoPanel } from "@/components/missing-info-panel";
 import { OtherVoicesPanel } from "@/components/other-voices-panel";
 import { PeoplePanel } from "@/components/people-panel";
@@ -68,6 +69,7 @@ export default function StatementPage() {
   }, [draft, segments]);
   const statementBlocks = useMemo(() => (draft?.content.blocks ?? []).filter((b) => !b.addition), [draft]);
   const additionBlocks = useMemo(() => (draft?.content.blocks ?? []).filter((b) => b.addition), [draft]);
+  const english = useStatementEnglish(id, draft?.content.blocks ?? [], c?.narration_language ?? "en");
   const pendingIds = useMemo(() => new Set(draft?.content.pending_addition_turns ?? []), [draft]);
   const heardForAddition = useMemo(() => segments.filter((s) => pendingIds.has(s.id) || newTurns.includes(s)).sort(bySeq),
     [segments, pendingIds, newTurns]);
@@ -195,6 +197,7 @@ export default function StatementPage() {
                     Statement <span className="text-xs font-normal text-muted-foreground">v{draft.version} · first person · {langName(c.narration_language)}</span>
                   </h2>
                   <DraftEditor blocks={statementBlocks} segments={segments} language={c.narration_language} disabled={saving} complaintId={id}
+                               english={english.lines} englishBusy={english.busy}
                                onChange={(b) => save([...b, ...additionBlocks])} onHover={(ids) => setHover(new Set(ids ?? []))} />
                 </section>
 
@@ -217,6 +220,7 @@ export default function StatementPage() {
                       <div className="space-y-2 rounded-lg border-2 border-primary/40 bg-primary/5 p-3">
                         <p className="text-sm font-semibold">To be added to the statement</p>
                         <DraftEditor blocks={additionBlocks} segments={segments} language={c.narration_language} disabled={saving} hideAdd complaintId={id}
+                                     english={english.lines} englishBusy={english.busy}
                                      onChange={(b) => save([...statementBlocks, ...b])} onHover={(ids) => setHover(new Set(ids ?? []))} />
                         <div className="flex flex-wrap gap-2">
                           <Button size="lg" className="flex-1" onClick={submitAddition} disabled={saving || recording || converting}>

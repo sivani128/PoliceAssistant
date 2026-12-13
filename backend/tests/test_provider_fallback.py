@@ -59,3 +59,13 @@ def test_groq_reasoning_effort_and_retry_without_it():
     GroqProvider(SimpleNamespace(chat=SimpleNamespace(completions=comp)), "openai/gpt-oss-20b").complete_json(
         system="s", user="{}", schema={}, schema_name="x", task="translate")
     assert comp.calls[0]["extra_body"]["reasoning_effort"] == "low"
+
+
+def test_draft_effort_comes_from_settings():
+    from app.services.ai.openai_provider import GroqProvider
+    base = dict(groq_api_key="k", groq_base_url="https://api.groq.com/openai/v1", llm_timeout_seconds=5,
+                groq_model="openai/gpt-oss-120b")
+    assert GroqProvider.from_settings(SimpleNamespace(**base, groq_draft_effort="low"))._extra("draft")["reasoning_effort"] == "low"
+    assert GroqProvider.from_settings(SimpleNamespace(**base, groq_draft_effort="medium"))._extra("draft")["reasoning_effort"] == "medium"
+    from app.core.config import Settings
+    assert Settings().groq_draft_effort == "low" and Settings().llm_retry_max_wait_seconds == 40

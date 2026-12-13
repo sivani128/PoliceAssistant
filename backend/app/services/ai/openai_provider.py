@@ -76,8 +76,8 @@ class AzureOpenAIProvider(_ChatJSONProvider):
 class GroqProvider(_ChatJSONProvider):
     """Free tier, no card needed. Use only with test data: narration leaves your infrastructure."""
     name = "groq"
-    # gpt-oss thinks before answering; its thinking counts against the free per-minute token limit. Drafting gets
-    # medium effort (careful reading of the conversation); conversion, checks and labels get low effort.
+    # gpt-oss thinks before answering; its thinking counts against the free per-minute token limit. Drafting uses
+    # GROQ_DRAFT_EFFORT (default low, for the free tier; medium on a paid plan); everything else gets low effort.
     EFFORT = {"draft": "medium"}
 
     def _extra(self, task: str) -> dict:
@@ -91,5 +91,8 @@ class GroqProvider(_ChatJSONProvider):
         if not s.groq_api_key:
             raise RuntimeError("GROQ_API_KEY is required for LLM_PROVIDER=groq")
         # One client retry only: when the free limit is used up we switch models instead of waiting.
-        return cls(OpenAI(api_key=s.groq_api_key, base_url=s.groq_base_url, timeout=s.llm_timeout_seconds,
-                          max_retries=1), model or s.groq_model)
+        p = cls(OpenAI(api_key=s.groq_api_key, base_url=s.groq_base_url, timeout=s.llm_timeout_seconds,
+                       max_retries=1), model or s.groq_model)
+        # free tier: low effort keeps the statement request inside the per-minute token limit (GROQ_DRAFT_EFFORT)
+        p.EFFORT = {"draft": getattr(s, "groq_draft_effort", "low")}
+        return p

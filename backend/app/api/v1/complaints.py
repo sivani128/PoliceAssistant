@@ -173,7 +173,7 @@ def check_consistency(cid: uuid.UUID, request: Request, user: User = Depends(con
     """Look for places where the complainant's own statements differ. Alerts only; never decides."""
     c = svc.get_for_user(db, user, cid, lock=True)
     svc.require_owner(user, c)
-    alerts, v, content = svc.run_consistency(db, c, user, get_llm_provider())
+    alerts, v, content = svc.run_consistency(db, c, user, get_llm_provider(light=True))   # keeps the statement model free
     audit.record(db, user, "complaint.consistency_check", "complaint", c.id,
                  {"alerts": len(alerts), "open": sum(1 for a in alerts if a["status"] == "open")}, client_ip(request))
     return ConsistencyOut(alerts=alerts, draft=draft_out(v, content) if v else None)

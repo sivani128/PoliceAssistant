@@ -147,3 +147,16 @@ def test_only_essential_missing_details_hold_up_read_back():
     problems = drafting.readiness(c)
     assert any("Place of incident" in p for p in problems)          # essential for a missing person
     assert not any("Witness" in p for p in problems)                # useful only
+
+
+
+def test_age_said_in_words_is_kept_for_checking():
+    from app.services.ai.drafting import verify_complainant_details
+    turns = [{"id": "a", "speaker": "conversation", "text": "मेरा नाम रमेश कुमार है, मेरी उम्र बयालीस साल है।"}]
+    items = [{"field": "age", "value": "42", "quote": "मेरी उम्र बयालीस साल है", "segment_id": "S1"},
+             {"field": "name", "value": "Ramesh Kumar", "quote": "मेरा नाम रमेश कुमार है", "segment_id": "S1"},
+             {"field": "address", "value": "Pune", "quote": "मेरा नाम रमेश कुमार है", "segment_id": "S1"}]
+    out = {d["field"]: d for d in verify_complainant_details(items, {"S1": "a"}, turns)}
+    assert out["age"]["value"] == "42" and out["age"]["check"]       # said in words, quote is about age
+    assert "address" not in out                                        # not in the quote: never invented
+    assert "name" not in out                                           # other script: still needs her exact words
