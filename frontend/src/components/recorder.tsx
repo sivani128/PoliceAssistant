@@ -62,6 +62,11 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
   // Pause only stops listening: the microphone and audio engine keep running, because a suspended audio engine
   // can come back silent on some computers (speech then is never heard after Resume).
   const pausedRef = useRef(false);
+  // a microphone that delivers only silence (Chrome re-opening the mic right after Stop, a device that went to sleep)
+  // is restarted automatically
+  const lastSound = useRef(0);
+  const restarts = useRef(0);
+  const closing = useRef<Promise<void> | null>(null);
   // voice lanes: each utterance's words (the growth of its transcript entry) and who most likely said them
   const [utterances, setUtterances] = useState<Utterance[]>([]);
   const seenText = useRef(new Map<string, string>());
@@ -74,10 +79,10 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
   const voiceGender = useRef<string | null>(null);
   const onVoiceGenderRef = useRef(onVoiceGender);
   onVoiceGenderRef.current = onVoiceGender;
-  function notePitch(who: Who, pitch: number | null | undefined) {
-    if (who !== "complainant" || !pitch || !onVoiceGenderRef.current) return;
+  // every voice except the officer's counts (the who-spoke check may be busy or unsure); one sentence is enough
+  function notePitch(who: Who | null, pitch: number | null | undefined) {
+    if (who === "officer" || !pitch || !onVoiceGenderRef.current) return;
     complainantPitch.current.push(pitch);
-    if (complainantPitch.current.length < 2) return;
     const s = [...complainantPitch.current].sort((a, b) => a - b);
     const g = genderFromPitch(s[Math.floor(s.length / 2)]);
     if (g && g !== voiceGender.current) { voiceGender.current = g; onVoiceGenderRef.current(g); }
@@ -94,7 +99,7 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     recent.current.push(text);
     api.post<{ who: Who; sure: boolean }>(`/complaints/${complaintId}/who-spoke`, { text, before: context })
       .then((r) => { notePitch(r.who, pitch); setUtterances((u) => u.map((x) => (x.id === id ? { ...x, who: r.who, sure: r.sure } : x))); })
-      .catch(() => setUtterances((u) => u.filter((x) => x.id !== id)));
+      .catch(() => { notePitch(null, pitch); setUtterances((u) => u.filter((x) => x.id !== id)); });
   }
   const onStoppedRef = useRef(onStopped);
   onStoppedRef.current = onStopped;
@@ -128,9 +133,21 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     return () => clearInterval(t);
   }, [state]);
 
+  // watchdog: no sound at all for 3 seconds while recording -> restart the microphone (at most twice per Start)
+  useEffect(() => {
+    if (state !== "recording") return;
+    const t = setInterval(() => {
+      if (pausedRef.current || restarts.current >= 2 || Date.now() - lastSound.current < 3000) return;
+      restarts.current += 1;
+      lastSound.current = Date.now();
+      void (async () => { teardown(); if (closing.current) await closing.current; await startAudio(true); })();
+    }, 1000);
+    return () => clearInterval(t);
+  }, [state]);
+
   function teardown() {
     stream.current?.getTracks().forEach((t) => t.stop());
-    ctx.current?.close().catch(() => {});
+    if (ctx.current) closing.current = ctx.current.close().catch(() => {});
     ctx.current = null;
     stream.current = null;
     vad.current = null;
@@ -166,12 +183,14 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     else uploadFallback(blob, pitch).finally(() => changePending(-1));
   }
 
-  async function startAudio() {
+  async function startAudio(restart = false) {
     try {
+      if (closing.current) { await closing.current; closing.current = null; }   // the previous recording's audio first
       const s = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
       const ac = new AudioContext();
+      if (ac.state !== "running") await ac.resume().catch(() => {});
       await ac.audioWorklet.addModule("/worklets/pcm-recorder.js");
       const src = ac.createMediaStreamSource(s);
       const node = new AudioWorkletNode(ac, "pcm-recorder");
@@ -180,12 +199,21 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
         onUtterance: (samples) => sendUtterance(samples, ac.sampleRate),
         onState: (st) => { meter.current = { level: st.level, speaking: st.speaking }; },
       });
-      node.port.onmessage = (e: MessageEvent<Float32Array>) => { if (!pausedRef.current) vad.current?.push(e.data); };
+      node.port.onmessage = (e: MessageEvent<Float32Array>) => {
+        const d = e.data;
+        for (let i = 0; i < d.length; i += 64) if (d[i] > 1e-5 || d[i] < -1e-5) { lastSound.current = Date.now(); break; }
+        if (!pausedRef.current) vad.current?.push(d);
+      };
       src.connect(node);
+      const mute = ac.createGain();                   // keeps the audio graph running in every browser; plays nothing
+      mute.gain.value = 0;
+      node.connect(mute).connect(ac.destination);
       stream.current = s;
       ctx.current = ac;
+      lastSound.current = Date.now();
       setState("recording");
     } catch (e) {
+      if (restart) { setError("The microphone stopped sending sound. Press Stop and Start again."); return; }
       setError(e instanceof DOMException && e.name === "NotAllowedError"
         ? "Microphone permission was denied. Allow microphone access in the browser and try again."
         : "Could not start the microphone.");
@@ -199,6 +227,7 @@ export function Recorder({ complaintId, language, onSegment, onStopped, onRecord
     setUtterances([]);
     recent.current = [];
     pausedRef.current = false;
+    restarts.current = 0;
     setState("connecting");
     openSocket(false);
   }

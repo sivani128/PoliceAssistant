@@ -6,6 +6,7 @@ compatibility, (id, text) tuples are accepted and treated as complainant turns.
 from __future__ import annotations
 
 import json
+import re
 
 from app.services.ai import dates
 from app.services.ai import fact_guard as fg
@@ -590,3 +591,35 @@ def extract_details(provider: LLMProvider, turns: list[dict]) -> list[dict]:
                                user=json.dumps(payload, ensure_ascii=False), schema=DETAILS_SCHEMA,
                                schema_name="complainant_details", task="details")
     return verify_complainant_details(r.data.get("complainant_details", []), alias_to_id, turns)
+
+
+
+# ---- details without AI (AI busy): only very plain phrases, each kept with the words it came from
+_NAME_RX = [re.compile(r"(?:my name is|name is)\s+([A-Za-z][A-Za-z.]+(?:\s+[A-Za-z][A-Za-z.]+){0,2})", re.I),
+            re.compile(r"(?:मेरा नाम|मेरा नांव|माझे नाव|माझं नाव|नाम)\s+([\u0900-\u097F]+(?:\s+[\u0900-\u097F]+){0,2}?)\s*(?:है|हैं|आहे|।|,|$)")]
+_AGE_RX = [re.compile(r"(\d{1,3})\s*(?:years?|yrs?|साल|वर्ष|वर्षे|बरस)", re.I),
+           re.compile(r"(?:age|उम्र|उमर|वय)\D{0,12}(\d{1,3})", re.I)]
+_PHONE_RX = re.compile(r"(?<!\d)(?:\+?91[\s-]?)?([6-9](?:[\s-]?\d){9})(?!\d)")
+
+
+def details_by_rules(turns: list[dict]) -> list[dict]:
+    out: dict[str, dict] = {}
+    for t in turns:
+        if t.get("speaker") == "officer":
+            continue
+        text = t.get("text", "")
+        for rx in _NAME_RX:
+            m = rx.search(text)
+            words = m.group(1).split() if m else []
+            while words and words[-1].lower() in {"and", "from", "i", "my", "age", "aged", "sir", "madam", "ji"}:
+                words.pop()
+            if words and "name" not in out and not _is_relation_word(" ".join(words)):
+                out["name"] = {"field": "name", "value": " ".join(words), "quote": m.group(0).strip(), "segment_id": t.get("id")}
+        for rx in _AGE_RX:
+            m = rx.search(text)
+            if m and "age" not in out and 0 < int(m.group(1)) <= 120:
+                out["age"] = {"field": "age", "value": m.group(1), "quote": m.group(0).strip(), "segment_id": t.get("id")}
+        m = _PHONE_RX.search(text)
+        if m and "phone" not in out:
+            out["phone"] = {"field": "phone", "value": re.sub(r"\D", "", m.group(1)), "quote": m.group(0).strip(), "segment_id": t.get("id")}
+    return list(out.values())

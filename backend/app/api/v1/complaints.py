@@ -100,7 +100,16 @@ def complainant_from_conversation(cid: uuid.UUID, request: Request, user: User =
     c = svc.get_for_user(db, user, cid, lock=True)
     svc.require_owner(user, c)
     svc.require_editable(c)
-    suggestions = drafting.extract_details(get_llm_provider(light=True), svc.turns(db, c))
+    t = svc.turns(db, c)
+    suggestions = None
+    for light in (True, False):              # small model first; if it is busy (rate limit), the larger model
+        try:
+            suggestions = drafting.extract_details(get_llm_provider(light=light), t)
+            break
+        except Exception:  # noqa: BLE001
+            continue
+    if not suggestions:
+        suggestions = drafting.details_by_rules(t)   # no AI: name, age and phone from plain phrases
     filled = svc.prefill_complainant(c, suggestions)
     if filled:
         audit.record(db, user, "complainant.prefill", "complaint", c.id, {"fields": filled}, client_ip(request))

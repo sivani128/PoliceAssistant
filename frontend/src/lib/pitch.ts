@@ -9,7 +9,7 @@ export function medianPitch(x: Float32Array, rate = 16000): number | null {
   for (let start = 0; start + win + maxLag < x.length; start += hop) {
     let energy = 0;
     for (let i = 0; i < win; i++) energy += x[start + i] * x[start + i];
-    if (Math.sqrt(energy / win) < 0.02) continue;                 // quiet frame: not voiced speech
+    if (Math.sqrt(energy / win) < 0.01) continue;                 // quiet frame: not voiced speech
     const rs = new Float32Array(maxLag + 1);
     let best = 0;
     for (let lag = minLag; lag <= maxLag; lag++) {
@@ -31,7 +31,7 @@ export function medianPitch(x: Float32Array, rate = 16000): number | null {
   return f0[Math.floor(f0.length / 2)];
 }
 
-/** Adult voices: typically 85–155 Hz (male), 165–255 Hz (female). In between: no guess. */
+/** Adult voices: typically 85–155 Hz (male), 165–255 Hz (female). 155–165 Hz: no guess. */
 export function genderFromPitch(hz: number): "Male" | "Female" | null {
-  return hz < 150 ? "Male" : hz > 175 ? "Female" : null;
+  return hz < 155 ? "Male" : hz > 165 ? "Female" : null;
 }
